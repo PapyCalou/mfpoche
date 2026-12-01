@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  MyFinance Poche — application iPhone autonome de MyFinance (version 1.12.0 du 01/12/2026)
+  MyFinance Poche — application iPhone autonome de MyFinance (version 1.13.0 du 01/12/2026)
   ------------------------------------------------------------------------------------
   Rôle : noter sur l'iPhone les virements de provisions faits depuis l'application de la banque (alimentation des
   enveloppes, et depuis la 1.2 utilisation d'une provision : épargne → compte courant, enveloppes débitées),
@@ -743,7 +743,7 @@ function viewRadar() {
       ${R.synthesis ? `<p class="small" style="background:var(--accent-soft);border-radius:10px;padding:8px 10px;margin:6px 0 0"><b>🤖 Synthèse de Claude</b><br>${esc(R.synthesis)}</p>` : ''}</div>
     ${al.length ? al.map(card).join('') : '<div class="banner ok">✅ Aucune alerte critique ou sérieuse sur vos lignes.</div>'}
     ${inf.length ? `<details class="panel" style="padding:12px"><summary class="small"><b>🔵 Informations (${inf.length})</b></summary>${inf.map(card).join('')}</details>` : ''}
-    ${(R.opps || []).length ? `<details class="panel" style="padding:12px"><summary class="small"><b>🟢 Opportunités du jour (${R.opps.length})</b> <span class="muted">· pistes à étudier, pas des achats</span></summary><div class="list" style="margin-top:6px">${R.opps.map(o => `<div style="display:block"><b>${esc(o.symbol)}</b> <span class="small muted">${esc(o.name)} · ${esc(o.src)}</span><div class="small">${o.link ? `<a href="${esc(o.link)}" target="_blank" rel="noopener">${esc(o.title)} ↗</a>` : esc(o.title)}</div>${o.detail ? `<div class="small muted">${esc(o.detail)}</div>` : ''}${o.qty ? `<div class="small" data-roppq><b>Quantités</b> · ${esc(o.qty)}</div>` : ''}${o.div ? `<div class="small" style="color:var(--${o.over ? 'warn' : 'muted'})">Après cet achat : ${esc(o.div)}</div>` : ''}${bHeldPend(o)}</div>`).join('')}</div>${R.scen ? `<p class="small muted" data-rscen>Les deux scénarios du Plan (budget du jour ${eur(R.scen.budget)}) : Équilibre ${eur(R.scen.eq)} en achats · Opportunités ${eur(R.scen.opp)}. Tout ne peut pas être acheté.</p>` : ''}</details>` : ''}
+    ${(R.opps || []).length ? `<details class="panel" style="padding:12px"><summary class="small"><b>🟢 Opportunités du jour (${R.opps.length})</b> <span class="muted">· pistes à étudier, pas des achats</span></summary><div class="list" style="margin-top:6px">${R.opps.map(o => `<div style="display:block"><b>${esc(o.symbol)}</b> <span class="small muted">${esc(o.name)} · ${esc(o.src)}</span><div class="small">${o.link ? `<a href="${esc(o.link)}" target="_blank" rel="noopener">${esc(o.title)} ↗</a>` : esc(o.title)}</div>${o.detail ? `<div class="small muted">${esc(o.detail)}</div>` : ''}${o.qty ? `<div class="small" data-roppq>${/^Décider/.test(o.qty) ? '✅ ' : '<b>Quantités</b> · '}${esc(o.qty)}</div>` : ''}${o.div ? `<div class="small" style="color:var(--${o.over ? 'warn' : 'muted'})">Après cet achat : ${esc(o.div)}</div>` : ''}${bHeldPend(o)}</div>`).join('')}</div>${R.scen && !(data.bourse && data.bourse.decide) ? `<p class="small muted" data-rscen>Les deux scénarios du Plan (budget du jour ${eur(R.scen.budget)}) : Équilibre ${eur(R.scen.eq)} en achats · Opportunités ${eur(R.scen.opp)}. Tout ne peut pas être acheté.</p>` : ''}</details>` : ''}
     <p class="small muted">Alertes automatiques à partir de titres d'articles publics : vérifiez avant toute décision. Les ordres se passent dans IBKR Mobile.</p>`;
 }
 // ---------- 1.11.0 : agenda des échéances (préparé par le Mac, dans le fichier chiffré) ----------
@@ -808,6 +808,56 @@ function bLiq(B) {
     <p class="small" data-bliqsum><b>${esc(cur.name)}</b> (${esc(cur.hint)}) : ${eur(cur.invested)} placés sur ${eur(cur.budget)} possibles · liquidités après : <b>${eur(cur.cashAfter)}</b> (${pct(cur.pctAfter)})${cur.shift ? ' · ' + esc(cur.shift) : ''}</p>
     <p class="small muted">Calcul automatique selon vos règles, pas un conseil personnalisé. Réglages sur le Mac : Bourse › Paramètres › Réserve de liquidités.</p></div>`;
 }
+// ---------- 1.13.0 : écran « À faire » (la table « Décider » du Mac, version 15400) ----------
+// L'iPhone sert à exécuter : régler ses stops, acheter maintenant, acheter sur repli. Le Mac calcule (une seule quantité par valeur,
+// selon le montant à placer réglé sur le Mac) ; MF Poche affiche. Lecture seule : aucun ordre n'est passé ni modifié d'ici.
+let bDone = (() => { try { return JSON.parse(store.get('mf-done') || '{}'); } catch (e) { return {}; } })();
+function bDoneFor(B) { if (!bDone || bDone.at !== B.at) bDone = { at: B.at, k: {} }; return bDone.k; }
+function bDoneT(id) { const B = data && data.bourse; if (!B) return; const k = bDoneFor(B); if (k[id]) delete k[id]; else k[id] = 1; store.set('mf-done', JSON.stringify(bDone)); render(); }
+const fSg = x => x == null ? '' : (x >= 0 ? '+' : '−') + pct(Math.abs(x));
+function fDone(B, l, what) { const id = what + '|' + l.symbol, on = !!bDoneFor(B)[id];
+  return `<label class="small" style="display:flex;align-items:center;gap:6px;margin-top:4px"><input type="checkbox" data-fdone="${esc(id)}" ${on ? 'checked' : ''} onchange="bDoneT('${esc(id)}')"> ${on ? 'fait' : 'cocher une fois l\'ordre passé dans IBKR'}</label>`; }
+const fDim = (B, l, what) => bDoneFor(B)[what + '|' + l.symbol] ? 'opacity:.45;' : '';
+function fPos(l) { return l.held ? `<div class="small">Détenu <b>${n2(l.held)}</b> · cours <b>${n2(l.price)} ${esc(l.cur || '')}</b>${l.pru != null ? ` · PRU ${n2(l.pru)} ${esc(l.cur || '')}` : l.pruEur != null ? ` · PRU <b>${eur(l.pruEur)}</b>` : ''}</div>
+    <div class="small">Montant <b>${eur(l.value)}</b>${l.latent != null ? ` · <b style="color:var(--${l.latent >= 0 ? 'ok' : 'bad'})">${sgn(l.latent)}${l.latentPct != null ? ' (' + fSg(l.latentPct) + ')' : ''}</b>` : ''}</div>` : `<div class="small">Cours <b>${n2(l.price)} ${esc(l.cur || '')}</b>${l.past ? ' · <span class="muted">détenue par le passé</span>' : ''}</div>`; }
+function fStopState(l) { const s = l.stop, a = l.stopAdvice; return !l.held ? 9 : !s ? (l.stopRead ? 0 : 5) : (s.under != null && s.under < 0.03) ? 1 : (a && !a.ok && /^(Remonter|Resserrer|Modifier)/.test(a.text || '')) ? 2 : 6; }
+function fStop(l) { const s = l.stop, a = l.stopAdvice;
+  if (!s) return `<div class="small" data-fstop="none" style="color:var(--${l.stopRead ? 'bad' : 'muted'})"><b>${l.stopRead ? 'Aucun ordre de vente sur cette ligne' : 'Ordres non lus sur le Mac'}</b>${a && a.trail ? ` · à poser : suiveur ${pct(a.trail)}${a.level ? ` (≈ ${n2(a.level)} ${esc(l.cur || '')})` : ''}` : ''}</div>`;
+  const near = s.under != null && s.under < 0.03;
+  return `<div class="small" data-fstop="1"><b>${esc(s.kind)} ${n2(s.px)} ${esc(l.cur || '')}</b>${s.trail != null ? ` (écart ${n2(s.trail)} %)` : ''}${s.under != null ? ` · <b style="color:var(--${near ? 'warn' : 'ink'})">${s.under >= 0 ? pct(s.under) + ' sous le cours' : pct(-s.under) + ' au-dessus du cours'}</b>` : ''}</div>
+    ${s.vsPru != null ? `<div class="small" style="color:var(--${s.vsPru >= 0 ? 'ok' : 'bad'})">${s.vsPru >= 0 ? 'gain protégé : ' + fSg(s.vsPru) + ' sur le PRU' : 'sous le PRU : ' + fSg(s.vsPru)}</div>` : ''}
+    ${s.qty && l.held && s.qty < l.held ? `<div class="small" style="color:var(--warn)">ne couvre que ${n2(s.qty)} titre(s) sur ${n2(l.held)}</div>` : ''}
+    ${a && a.text ? `<div class="small" style="color:var(--${a.ok ? 'muted' : 'warn'})">${a.ok ? '' : '<b>'}${esc(a.text)}${a.ok ? '' : '</b>'}</div>` : ''}`; }
+function fHead(l) { return `<b>${esc(l.symbol)}</b> <span class="small muted">${esc(l.name || '')}${l.note != null ? ' · note ' + n2(l.note) : ''}</span>`; }
+function fTags(l) { const t = [...(l.origin || []), l.scen].filter(Boolean); return t.length ? `<div class="small muted">Origine : ${t.map(esc).join(' · ')}</div>` : ''; }
+function fBuy(B, l) { const b = l.buy;
+  return `<div style="display:block;${fDim(B, l, 'buy')}" data-fbuy="${esc(l.symbol)}">${fHead(l)}${l.held ? ' <span class="chip info">en portefeuille</span>' : ''}
+    <div class="small"><b>${l.held ? 'Racheter' : 'Acheter'} ${b.qty} titre(s) à ${n2(b.limit)} ${esc(b.cur || '')}</b> · ≈ <b>${eur(b.eur)}</b></div>
+    <div class="small">${b.now ? 'Ordre du jour (LMT, DAY) : vérifiez le cours dans IBKR avant de valider' : 'Ordre à laisser en attente (LMT, GTC)'}${b.trail ? ` · une fois acheté : stop suiveur ${pct(b.trail)}` : ''}</div>
+    <div class="small muted">Liquidités après cet achat : <b>${eur(b.cashAfter)}</b>${b.band ? ' · pris en partie sur la réserve d\'opportunité' : ''}</div>
+    ${l.held ? fPos(l) : `<div class="small muted">Cours de l'analyse : ${n2(l.price)} ${esc(l.cur || '')}${l.past ? ' · détenue par le passé' : ''}</div>`}${fTags(l)}
+    ${l.why ? `<div class="small muted">${esc(l.why)}</div>` : ''}${ibLink(l.url)}${fDone(B, l, 'buy')}</div>`; }
+function fStopCard(B, l) { return `<div style="display:block;${fDim(B, l, 'stop')}" data-fline="${esc(l.symbol)}">${fHead(l)} <span class="chip ${l.k === 'sell' ? 'bad' : l.k === 'trim' ? 'warn' : 'info'}">${esc(l.label)}</span>
+    ${fPos(l)}${fStop(l)}${fStopState(l) <= 2 ? ibLink(l.url) + fDone(B, l, 'stop') : ''}</div>`; }
+function bChanges(B) { const D = B.decide; if (!D) return ''; const C = D.changes, W = D.watch || [], n = ((C && C.items) || []).length + W.length;
+  return `<details class="panel" data-fchanges ${n ? 'open' : ''}><summary><b>🔔 Ce qui a changé</b> <span class="small muted">${C && C.since ? 'depuis le ' + dfr(C.since) : ''}${n ? ' · ' + n : ''}</span></summary>
+    ${C && C.since ? ((C.items || []).length ? C.items.map(t => `<div class="small" style="margin:4px 0">${esc(t)}</div>`).join('') : '<p class="small muted">Aucun changement dans la table.</p>') : '<p class="small muted">Les changements apparaîtront à partir de la prochaine journée d\'analyse.</p>'}
+    ${W.length ? `<p class="small" style="margin-top:6px"><b>Sur vos lignes</b></p>${W.map(t => `<div class="small" style="margin:4px 0">${esc(t)}</div>`).join('')}` : ''}</details>`; }
+function bFaire(B) {
+  const D = B.decide; if (!D) return `<div class="panel"><h2>✅ À faire</h2><p class="small">Cet écran demande MyFinance 15400 ou plus récent sur le Mac. Relancez « Mettre à jour et analyser », puis ouvrez le nouveau fichier.</p></div>`;
+  const L = D.lines || [], held = L.filter(l => l.held).sort((a, b) => fStopState(a) - fStopState(b)), toFix = held.filter(l => fStopState(l) <= 2).length;
+  const now = L.filter(l => l.buy && l.buy.now), dip = L.filter(l => l.buy && !l.buy.now), sells = L.filter(l => l.k === 'sell' || l.k === 'trim'), idle = L.filter(l => l.k === 'nocash');
+  const sec = (attr, title, sub, body) => `<div class="panel" ${attr}><h2>${title}</h2>${sub ? `<p class="small muted">${sub}</p>` : ''}<div class="list">${body}</div></div>`;
+  return `<div class="panel" data-ffaire style="border-left:4px solid var(--accent)"><h2>✅ À faire</h2>
+      <p class="small"><b>Que dois-je faire ?</b> Liquidités <b>${eur(D.cash)}</b> · montant « ${esc(D.amount || '')} » (réglé sur le Mac) : <b>${eur(D.invested)}</b> d'achats proposés · liquidités après : <b>${eur(D.cashAfter)}</b>.</p>
+      <p class="small muted">Une seule quantité par valeur, la même que dans la case « Décider » du Mac. Les cours sont ceux de l'analyse, pas du temps réel.</p></div>
+    ${bChanges(B)}
+    ${sec('data-fstops', `🛡️ Mes stops${toFix ? ` <span class="chip bad">${toFix} à régler</span>` : ''}`, 'Les lignes à régler d\'abord. L\'écart sous le cours est celui de la dernière lecture d\'IBKR.', held.map(l => fStopCard(B, l)).join('') || '<div class="muted small">Aucune ligne détenue dans le fichier.</div>')}
+    ${sec('data-fnow', `🟢 Acheter maintenant <span class="small muted">${now.length}</span>`, '', now.map(l => fBuy(B, l)).join('') || '<div class="muted small">Aucun achat immédiat proposé pour ce montant.</div>')}
+    ${sec('data-fdip', `🟡 Acheter sur repli <span class="small muted">${dip.length}</span>`, '', dip.map(l => fBuy(B, l)).join('') || '<div class="muted small">Aucun achat sur repli proposé pour ce montant.</div>')}
+    ${sells.length ? `<details class="panel" data-fsells><summary><b>🔻 Vendre ou alléger</b> <span class="small muted">${sells.length} ligne(s) · avis du Plan</span></summary><div class="list">${sells.map(l => `<div style="display:block;${fDim(B, l, 'sell')}">${fHead(l)} <span class="chip ${l.k === 'sell' ? 'bad' : 'warn'}">${esc(l.label)}</span><div class="small"><b>${esc(l.sell || '')}</b></div>${l.why ? `<div class="small muted">${esc(l.why)}</div>` : ''}${ibLink(l.url)}${fDone(B, l, 'sell')}</div>`).join('')}</div></details>` : ''}
+    ${idle.length ? `<details class="panel" data-fidle><summary><b>💤 Bonnes valeurs, pas retenues aujourd'hui</b> <span class="small muted">${idle.length}</span></summary><div class="list">${idle.map(l => `<div style="display:block">${fHead(l)}<div class="small muted">${esc(l.why || '')}</div></div>`).join('')}</div></details>` : ''}`;
+}
 // ---------- Synthèse de la semaine (préparée par le Mac) ----------
 function viewWeek() {
   const W = data && data.weekly;
@@ -826,7 +876,7 @@ function viewWeek() {
     <p class="small muted" style="margin-top:6px">Préparée le ${dfr(String(W.at).slice(0, 10))} par MyFinance sur le Mac.</p></details>`;
 }
 // ---------- Bourse (1.6.0) : quatre écrans, comme les cases du Mac : Portefeuille, Plan, Ordres, Radar ----------
-let bTab = store.get('mf-btab') || 'pf', bOpen = {};
+let bTab = 'faire', bOpen = {};
 function bSet(t) { bTab = t; store.set('mf-btab', t); render(); try { window.scrollTo(0, 0); } catch (e) {} }
 function bToggle(s) { bOpen[s] = !bOpen[s]; render(); }
 const B_FLAG = { critique: ['🔴', 'Actualité critique (Radar du jour)'], serieux: ['🟠', 'Actualité sérieuse (Radar du jour)'], ok: ['🟢', 'Rien de sérieux dans l\'actualité du jour'], none: ['⚪', 'Le Radar n\'est pas encore passé aujourd\'hui'] };
@@ -840,8 +890,9 @@ function bFix(B) { return (B.positions || []).filter(p => !p.ibNone && ((!p.stop
 function bNoStop(B) { return B.nostop ? B.nostop.filter(p => p.state !== 'unknown') : (B.positions || []).filter(p => p.ibNone).map(p => ({ symbol: p.symbol, name: p.name, state: 'none', q: p.qty, trail: p.trail, level: p.level, cur: p.cur })); }
 function bNav(B) {
   const nOrd = bNoStop(B).length + bFix(B).length, nRad = radarOpen().length, nPlan = (B.eq || []).filter(a => a.held !== false).length;
-  const T = [['pf', '📊 Portefeuille', 0], ['plan', '🎯 Plan', nPlan], ['ordres', '📑 Ordres', nOrd], ['radar', '📡 Radar', nRad]];
-  return `<div id="b-nav" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${T.map(([k, l, n]) => `<button type="button" data-btab="${k}" class="${bTab === k ? 'btn-primary' : 'btn-ghost'}" style="padding:8px 2px;font-size:.74rem;position:relative" aria-pressed="${bTab === k}" onclick="bSet('${k}')">${l}${n ? ` <b style="color:${bTab === k ? 'inherit' : k === 'plan' ? 'var(--accent)' : 'var(--bad)'}">${n}</b>` : ''}</button>`).join('')}</div>`;
+  const D = B.decide, nF = D ? (D.lines || []).filter(l => l.buy || l.k === 'sell' || l.k === 'trim').length : 0;
+  const T = (D ? [['faire', '✅ À faire', nF]] : []).concat([['pf', '📊 Lignes', 0], ['plan', '🎯 Plan', D ? 0 : nPlan], ['ordres', '📑 Ordres', nOrd], ['radar', '📡 Radar', nRad]]);
+  return `<div id="b-nav" style="display:grid;grid-template-columns:repeat(${T.length},1fr);gap:4px">${T.map(([k, l, n]) => `<button type="button" data-btab="${k}" class="${bTab === k ? 'btn-primary' : 'btn-ghost'}" style="padding:8px 1px;font-size:.68rem;position:relative" aria-pressed="${bTab === k}" onclick="bSet('${k}')">${l}${n ? ` <b style="color:${bTab === k ? 'inherit' : k === 'plan' ? 'var(--accent)' : 'var(--bad)'}">${n}</b>` : ''}</button>`).join('')}</div>`;
 }
 function bPortfolio(B) {
   const P = B.positions || [];
@@ -870,7 +921,7 @@ function bPlan(B) {
   const all = [...(B.eq || []), ...(B.opp || [])], seen = new Set(), uniq = all.filter(a => { const k = a.symbol + '|' + a.action; if (seen.has(k)) return false; seen.add(k); return true; });
   const v2 = uniq.some(a => a.held != null), mine = v2 ? uniq.filter(a => a.held) : (B.eq || []), others = v2 ? uniq.filter(a => !a.held) : (B.opp || []);
   const list = L => `<div class="list">${L.map(item).join('') || '<div class="muted small">Aucune action aujourd\'hui.</div>'}</div>`;
-  return bLiq(B) + `<div class="panel"><h2>🎯 Plan d'actions : que faire sur mes lignes</h2><p class="small muted">Ventes ou allègements d'abord, puis renforcements. Budget du jour : ${eur(B.budget)}. Le nombre idéal donne à la ligne une taille normale${B.idealLine ? ` (${n2(B.idealLine)} % du portefeuille)` : ''}, sans regarder les liquidités du jour.${B.liq ? ' Le Plan ne propose jamais plus que ce nombre.' : ''}</p>${list(mine)}</div>
+  return (B.decide ? `<div class="banner info" data-bdecptr>Les achats et les ventes à faire, avec une seule quantité par valeur, sont dans <b>✅ À faire</b>. Ci-dessous : les variantes de comparaison du Plan.</div>` : bLiq(B)) + `<div class="panel"><h2>🎯 Plan d'actions : que faire sur mes lignes</h2><p class="small muted">Ventes ou allègements d'abord, puis renforcements. Budget du jour : ${eur(B.budget)}. Le nombre idéal donne à la ligne une taille normale${B.idealLine ? ` (${n2(B.idealLine)} % du portefeuille)` : ''}, sans regarder les liquidités du jour.${B.liq ? ' Le Plan ne propose jamais plus que ce nombre.' : ''}</p>${list(mine)}</div>
     <details class="panel" data-bothers><summary><b>💡 Achats proposés sur des valeurs non détenues (${others.length})</b> <span class="small muted">· le détail de chaque valeur est sur le Mac, case « Les opportunités »</span></summary>${list(others)}</details>`;
 }
 function bOrders(B) {
@@ -897,10 +948,11 @@ function viewBourse() {
   if (!data) return viewFile();
   const B = data.bourse;
   if (!B) return viewWeek() + viewRadar() + `<div class="panel"><h2>Bourse</h2><p class="small">Aucune analyse dans le fichier du Mac. Lancez « Mettre à jour et analyser » dans MyFinance (onglet Bourse) ou activez l'analyse automatique du matin, puis ouvrez le fichier le plus récent ici.</p></div>`;
-  if (!['pf', 'plan', 'ordres', 'radar'].includes(bTab)) bTab = 'pf';
+  if (!['faire', 'pf', 'plan', 'ordres', 'radar'].includes(bTab)) bTab = 'faire';
+  if (bTab === 'faire' && !B.decide) bTab = 'pf';
   const age = Math.round((Date.now() - new Date(B.at).getTime()) / 3600000);
   const notes = Object.entries(B.notes || {});
-  const body = bTab === 'plan' ? bPlan(B) : bTab === 'ordres' ? bOrders(B) : bTab === 'radar' ? viewRadar()
+  const body = bTab === 'faire' ? bFaire(B) + viewWeek() : bTab === 'plan' ? bPlan(B) : bTab === 'ordres' ? bOrders(B) : bTab === 'radar' ? bChanges(B) + viewRadar()
     : viewWeek() + bPortfolio(B) + (notes.length ? `<details class="panel"><summary><b>📒 Notes du carnet</b> <span class="small muted">${notes.length} valeur(s)</span></summary>${notes.map(([sym, l]) => `<details><summary><b>${esc(sym)}</b> <span class="small muted">${l.length} note(s)</span></summary>${l.map(e => `<div class="small" style="margin:6px 0"><b>${dfr(e.date)}</b> · ${esc(e.type)} · ${esc(e.title)}<br><span class="muted">${esc(e.text)}</span></div>`).join('')}</details>`).join('')}</details>` : '');
   return bNav(B) + `<div class="banner ${age > 30 ? 'bad' : 'info'}">Analyse du ${dfr(lday(B.at))} à ${hm(B.at)}${age > 30 ? ' : ancienne, ouvrez un fichier plus récent ou relancez l\'analyse sur le Mac' : ''}. Lecture seule.</div>
     ${body}
@@ -944,7 +996,7 @@ function viewFile() {
   ${store.get('mf-mobile-file') || store.get('mf-mobile-queue') || bioInfo() ? (confirmForget
     ? `<div class="banner bad">Effacer de cet iPhone le fichier, Face ID et la liste à envoyer${queue.length ? ` (<b>${queue.length} élément(s) non envoyé(s)</b>)` : ''} ? <div class="row" style="margin-top:8px"><button class="btn-ghost" onclick="confirmForget=false;render()">Annuler</button><button class="btn-danger" onclick="forgetAll()">Oui, tout effacer</button></div></div>`
     : `<button class="btn-ghost btn-danger" onclick="forgetAll()">Effacer mes données de cet iPhone</button>`) : ''}
-  <p class="version">MyFinance Poche · version 1.12.0 du 01/12/2026</p>`;
+  <p class="version">MyFinance Poche · version 1.13.0 du 01/12/2026</p>`;
 }
 // ---------- 1.7.0 : montants floutés par défaut dans « Comptes » et « Bourse » (discrétion d'écran, pas une protection) ----------
 // À chaque ouverture, les montants sont floutés ; le bouton 👁 du haut, ou un appui sur un montant flouté, les affiche partout.
