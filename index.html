@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  MyFinance Poche — application iPhone autonome de MyFinance (version 1.13.0 du 01/12/2026)
+  MyFinance Poche — application iPhone autonome de MyFinance (version 1.14.0 du 02/12/2026)
   ------------------------------------------------------------------------------------
   Rôle : noter sur l'iPhone les virements de provisions faits depuis l'application de la banque (alimentation des
   enveloppes, et depuis la 1.2 utilisation d'une provision : épargne → compte courant, enveloppes débitées),
@@ -858,6 +858,28 @@ function bFaire(B) {
     ${sells.length ? `<details class="panel" data-fsells><summary><b>🔻 Vendre ou alléger</b> <span class="small muted">${sells.length} ligne(s) · avis du Plan</span></summary><div class="list">${sells.map(l => `<div style="display:block;${fDim(B, l, 'sell')}">${fHead(l)} <span class="chip ${l.k === 'sell' ? 'bad' : 'warn'}">${esc(l.label)}</span><div class="small"><b>${esc(l.sell || '')}</b></div>${l.why ? `<div class="small muted">${esc(l.why)}</div>` : ''}${ibLink(l.url)}${fDone(B, l, 'sell')}</div>`).join('')}</div></details>` : ''}
     ${idle.length ? `<details class="panel" data-fidle><summary><b>💤 Bonnes valeurs, pas retenues aujourd'hui</b> <span class="small muted">${idle.length}</span></summary><div class="list">${idle.map(l => `<div style="display:block">${fHead(l)}<div class="small muted">${esc(l.why || '')}</div></div>`).join('')}</div></details>` : ''}`;
 }
+// ---------- 1.14.0 : un seul stop à poser (Plan et Radar réunis ; demande du 02/12/2026, MyFinance 15600) ----------
+// Tant qu'une alerte du Radar est ouverte sur une ligne, le Mac envoie son avis (`stopRadar`). Une seule valeur est affichée : la plus serrée
+// des deux ; le détail « Plan · Radar » est écrit dessous. Sans alerte ouverte, rien ne change.
+function fTight(l) { const a = l.stopAdvice, r = l.stopRadar; if (!r || r.sell || r.pct == null) return null; const plan = a && a.trail != null ? a.trail : r.planPct;
+  return { radar: plan == null || r.pct < plan, plan, pct: plan == null ? r.pct : Math.min(plan, r.pct), level: plan == null || r.pct < plan ? r.level : (a && a.level), ok: !!r.ok }; }
+function fBoth(l) { const r = l.stopRadar, T = fTight(l); if (!r) return '';
+  if (r.sell) return `<div class="small" data-fradar="critique" style="color:var(--bad)"><b>📡 Alerte critique du Radar : vendre la ligne</b> (annuler d'abord le stop), après avoir lu l'article dans le Radar.</div>`;
+  if (!T) return `<div class="small" data-fradar="serieux" style="color:var(--warn)"><b>📡 Alerte du Radar ouverte : resserrer le stop.</b> Le niveau sera donné après la prochaine analyse sur le Mac.</div>`;
+  return `<div class="small muted" data-fradar="serieux">Plan ${T.plan != null ? pct(T.plan) : '—'} · 📡 Radar ${pct(r.pct)} (alerte ouverte) : le plus serré des deux s'applique. Alerte marquée « vue » dans le Radar : retour au stop du Plan.</div>`; }
+const fStopState1130 = fStopState;
+fStopState = function (l) { const r = l.stopRadar; if (l.held && r && (r.sell || !r.ok)) return Math.min(2, fStopState1130(l)); return fStopState1130(l); };
+const fStop1130 = fStop;
+fStop = function (l) {
+  const r = l.stopRadar, T = fTight(l); if (!r) return fStop1130(l);
+  const s = l.stop, cur = esc((r.cur || l.cur) || '');
+  if (r.sell) return fStop1130(Object.assign({}, l, { stopAdvice: null })) + fBoth(l);
+  if (!T) return fStop1130(l) + fBoth(l);
+  const lvl = T.level ? ` (≈ ${n2(T.level)} ${cur})` : '';
+  if (!s) return `<div class="small" data-fstop="none" style="color:var(--${l.stopRead ? 'bad' : 'muted'})"><b>${l.stopRead ? 'Aucun ordre de vente sur cette ligne' : 'Ordres non lus sur le Mac'}</b> · à poser : <b data-fone>suiveur ${pct(T.pct)}</b>${lvl}</div>` + fBoth(l);
+  const one = T.radar ? (T.ok ? `<div class="small" data-fone style="color:var(--muted)">✓ Ne rien changer : votre stop est déjà assez serré pour l'alerte du Radar.</div>` : `<div class="small" data-fone style="color:var(--warn)"><b>Resserrer le stop : écart du suiveur à ${pct(T.pct)}${lvl}.</b></div>`) : '';
+  return fStop1130(T.radar ? Object.assign({}, l, { stopAdvice: null }) : l) + one + fBoth(l);
+};
 // ---------- Synthèse de la semaine (préparée par le Mac) ----------
 function viewWeek() {
   const W = data && data.weekly;
@@ -996,7 +1018,7 @@ function viewFile() {
   ${store.get('mf-mobile-file') || store.get('mf-mobile-queue') || bioInfo() ? (confirmForget
     ? `<div class="banner bad">Effacer de cet iPhone le fichier, Face ID et la liste à envoyer${queue.length ? ` (<b>${queue.length} élément(s) non envoyé(s)</b>)` : ''} ? <div class="row" style="margin-top:8px"><button class="btn-ghost" onclick="confirmForget=false;render()">Annuler</button><button class="btn-danger" onclick="forgetAll()">Oui, tout effacer</button></div></div>`
     : `<button class="btn-ghost btn-danger" onclick="forgetAll()">Effacer mes données de cet iPhone</button>`) : ''}
-  <p class="version">MyFinance Poche · version 1.13.0 du 01/12/2026</p>`;
+  <p class="version">MyFinance Poche · version 1.14.0 du 02/12/2026</p>`;
 }
 // ---------- 1.7.0 : montants floutés par défaut dans « Comptes » et « Bourse » (discrétion d'écran, pas une protection) ----------
 // À chaque ouverture, les montants sont floutés ; le bouton 👁 du haut, ou un appui sur un montant flouté, les affiche partout.
