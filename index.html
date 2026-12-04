@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  MyFinance Poche — application iPhone autonome de MyFinance (version 1.16.0 du 03/12/2026)
+  MyFinance Poche — application iPhone autonome de MyFinance (version 1.17.0 du 04/12/2026)
   ------------------------------------------------------------------------------------
   Rôle : noter sur l'iPhone les virements de provisions faits depuis l'application de la banque (alimentation des
   enveloppes, et depuis la 1.2 utilisation d'une provision : épargne → compte courant, enveloppes débitées),
@@ -962,6 +962,21 @@ bFaire = function (B) {
   h = at == null ? h + sec : h.slice(0, at) + sec + h.slice(at);
   return h + dPanel(B);
 };
+// ---------- 1.17.0 : « Acheter : rebond confirmé » (MyFinance 17000 ; demande du 04/12/2026) ----------
+// Le Mac envoie `rc` sur une ligne dont le cours a dépassé le seuil de rebond : les trois repères (plus haut d'un an, écart du cours sous ce
+// plus haut, écart du cours au-dessus du seuil). Si l'écart au plus haut atteint le réglage de « Ma charte », la ligne porte un achat du jour
+// (`buy`) et figure dans « Acheter maintenant » ; sinon elle reste dans « Acheter sur rebond », sans ordre. Lecture seule.
+function fRcMarks(l) { const r = l.rc; if (!r) return ''; const c = esc(r.cur || l.cur || '');
+  return `<div class="small" data-frcmarks>📏 Plus haut d'un an <b>${r.hi != null ? n2(r.hi) + ' ' + c : 'inconnu'}</b> · cours <b>${n2(r.price)}</b>${r.dd != null ? `, soit <b>${pct(r.dd)}</b> dessous (réglage : ${String(r.need).replace('.', ',')} %)` : ''} · seuil du rebond <b>${n2(r.trig)}</b> : le cours est <b>${pct(r.over)}</b> au-dessus</div>`; }
+const fBuy1160 = fBuy;
+fBuy = function (B, l) { const h = fBuy1160(B, l); if (!l.rc || !l.rc.ok) return h;
+  const A = dAll()[l.symbol];
+  const x = `<div class="small" data-frc><span class="chip ok">rebond confirmé</span> Le cours est repassé au-dessus du seuil de rebond et reste loin de son plus haut : achat simple, sans relever la limite si le cours a monté.</div>${fRcMarks(l)}
+    <div class="small" data-frcdeep style="color:var(--accent)">🧠 <b>Avant d'acheter</b> : ${A ? `relisez l'analyse approfondie du ${dfr(A.at)}, plus bas sur cette carte.` : 'demandez l\'analyse approfondie sur le Mac (fiche de la valeur). Elle dit si la mauvaise nouvelle touche le fond du métier.'}</div>`;
+  return h.replace(/<div class="small"><b>(Acheter|Racheter) /, m => x + m); };
+const fRebound1160 = fRebound;
+fRebound = function (B, l) { const h = fRebound1160(B, l); if (!h || !l.rc || l.rc.ok || !(l.rb && l.rb.block)) return h;
+  return h.replace('.</div>', () => '.</div>' + fRcMarks(l)); };
 // ---------- Synthèse de la semaine (préparée par le Mac) ----------
 function viewWeek() {
   const W = data && data.weekly;
@@ -1102,7 +1117,7 @@ function viewFile() {
   ${store.get('mf-mobile-file') || store.get('mf-mobile-queue') || bioInfo() ? (confirmForget
     ? `<div class="banner bad">Effacer de cet iPhone le fichier, Face ID et la liste à envoyer${queue.length ? ` (<b>${queue.length} élément(s) non envoyé(s)</b>)` : ''} ? <div class="row" style="margin-top:8px"><button class="btn-ghost" onclick="confirmForget=false;render()">Annuler</button><button class="btn-danger" onclick="forgetAll()">Oui, tout effacer</button></div></div>`
     : `<button class="btn-ghost btn-danger" onclick="forgetAll()">Effacer mes données de cet iPhone</button>`) : ''}
-  <p class="version">MyFinance Poche · version 1.16.0 du 03/12/2026</p>`;
+  <p class="version">MyFinance Poche · version 1.17.0 du 04/12/2026</p>`;
 }
 // ---------- 1.7.0 : montants floutés par défaut dans « Comptes » et « Bourse » (discrétion d'écran, pas une protection) ----------
 // À chaque ouverture, les montants sont floutés ; le bouton 👁 du haut, ou un appui sur un montant flouté, les affiche partout.
