@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  MyFinance Poche — application iPhone autonome de MyFinance (version 1.17.0 du 04/12/2026)
+  MyFinance Poche — application iPhone autonome de MyFinance (version 1.18.0 du 06/12/2026)
   ------------------------------------------------------------------------------------
   Rôle : noter sur l'iPhone les virements de provisions faits depuis l'application de la banque (alimentation des
   enveloppes, et depuis la 1.2 utilisation d'une provision : épargne → compte courant, enveloppes débitées),
@@ -694,7 +694,7 @@ function viewMonth() {
 function viewQueue() {
   if (!data) return scanPanel() + viewFile();
   return scanPanel() + `<div class="panel"><div class="top"><h2>À envoyer au Mac</h2><span class="chip ${queue.length ? 'warn' : 'ok'}">${queue.length} élément(s)</span></div>
-    <div class="list">${queue.map(i => `<div><span class="name">${i.type === 'use' ? `<b>${eur(i.amount)}</b> le ${dfr(i.date)} <span class="chip info">utilisation</span><br><span class="small muted">${esc(accName(i.from))} → ${esc(accName(i.to))} · ${(i.lines || []).map(l => esc(l.name) + ' ' + eur(l.amount)).join(' · ')}${i.note ? ' · ' + esc(i.note) : ''}</span>` : i.type === 'installments' ? `<b>${eur(i.total)}</b> en ${(i.items || []).length} fois <span class="chip info">achat en plusieurs fois</span><br><span class="small muted">${esc(i.merchant)} via ${esc(i.org)} · ${esc(accName(i.account))} · du ${dfr(((i.items || [])[0] || {}).date)} au ${dfr(((i.items || [])[(i.items || []).length - 1] || {}).date)}${i.note ? ' · ' + esc(i.note) : ''}</span>` : i.type === 'transit' ? `<b>${eur(i.amount)}</b> le ${dfr(i.date)} <span class="chip info">déplacement</span><br><span class="small muted">${esc(accName(i.from))} → ${esc(accName(i.via))} → ${esc(accName(i.to))}${i.note ? ' · ' + esc(i.note) : ''}</span>` : i.type === 'transfer' ? `<b>${eur(i.amount)}</b> le ${dfr(i.date)}<br><span class="small muted">${esc(accName(i.from))} → ${esc(accName(i.to))}${i.months && i.months.length ? ' · ' + i.months.map(esc).join(', ') : ''}${(i.lines || []).length ? ' · ' + i.lines.map(l => esc(l.name) + ' ' + eur(l.amount)).join(' · ') : ''}${i.note ? ' · ' + esc(i.note) : ''}</span>` : `Provisions de <b>${esc(i.month)}</b> à enregistrer`}</span>
+    <div class="list">${queue.map(i => `<div><span class="name">${i.type === 'use' ? `<b>${eur(i.amount)}</b> le ${dfr(i.date)} <span class="chip info">utilisation</span><br><span class="small muted">${esc(accName(i.from))} → ${esc(accName(i.to))} · ${(i.lines || []).map(l => esc(l.name) + ' ' + eur(l.amount)).join(' · ')}${i.note ? ' · ' + esc(i.note) : ''}</span>` : i.type === 'installments' ? `<b>${eur(i.total)}</b> en ${(i.items || []).length} fois <span class="chip info">achat en plusieurs fois</span><br><span class="small muted">${esc(i.merchant)} via ${esc(i.org)} · ${esc(accName(i.account))} · du ${dfr(((i.items || [])[0] || {}).date)} au ${dfr(((i.items || [])[(i.items || []).length - 1] || {}).date)}${i.note ? ' · ' + esc(i.note) : ''}</span>` : i.type === 'transit' ? `<b>${eur(i.amount)}</b> le ${dfr(i.date)} <span class="chip info">déplacement</span><br><span class="small muted">${esc(accName(i.from))} → ${esc(accName(i.via))} → ${esc(accName(i.to))}${i.note ? ' · ' + esc(i.note) : ''}</span>` : i.type === 'transfer' ? `<b>${eur(i.amount)}</b> le ${dfr(i.date)}<br><span class="small muted">${esc(accName(i.from))} → ${esc(accName(i.to))}${i.months && i.months.length ? ' · ' + i.months.map(esc).join(', ') : ''}${(i.lines || []).length ? ' · ' + i.lines.map(l => esc(l.name) + ' ' + eur(l.amount)).join(' · ') : ''}${i.note ? ' · ' + esc(i.note) : ''}</span>` : i.type === 'buyDone' ? `<b>${esc(i.symbol)}</b> acheté le ${dfr(i.date)} <span class="chip info">liste « À acheter »</span><br><span class="small muted">${i.qty ? n2(i.qty) + ' titre(s)' : ''}${i.px ? ' à ' + n2(i.px) + ' ' + esc(i.cur || '') : ''} · origine : choix personnel</span>` : `Provisions de <b>${esc(i.month)}</b> à enregistrer`}</span>
       <button class="btn-ghost btn-danger" style="padding:6px 10px" onclick="removeItem('${esc(i.id)}')" aria-label="Retirer">Retirer</button></div>`).join('') || '<div class="muted">Rien à envoyer. Notez un virement dans « Ce mois ».</div>'}</div>
     <button class="btn-primary" onclick="sendToMac()" ${queue.length ? '' : 'disabled'}>Envoyer au Mac (fichier pour OneDrive)</button>
     ${sentHtml()}
@@ -977,6 +977,37 @@ fBuy = function (B, l) { const h = fBuy1160(B, l); if (!l.rc || !l.rc.ok) return
 const fRebound1160 = fRebound;
 fRebound = function (B, l) { const h = fRebound1160(B, l); if (!h || !l.rc || l.rc.ok || !(l.rb && l.rb.block)) return h;
   return h.replace('.</div>', () => '.</div>' + fRcMarks(l)); };
+// ---------- 1.18.0 : liste « 🛒 À acheter » (MyFinance 17400 ; demande du 06/12/2026) ----------
+// Le Mac envoie `buyList` : les actions cochées dans la case « À acheter », avec la proposition d'ordre de chacune. L'iPhone les affiche
+// en tête de « À faire ». Cocher « acheté » ajoute un élément à envoyer au Mac (type `buyDone`), qui note l'achat « choix personnel »
+// dans le carnet de la valeur. Aucun ordre n'est passé d'ici.
+function aQueued(id) { return queue.find(i => i.type === 'buyDone' && i.bid === id) || null; }
+async function aToggle(id) {
+  if (exampleGuard()) return;
+  const B = data && data.bourse, it = ((B && B.buyList && B.buyList.items) || []).find(x => x.id === id); if (!it) return;
+  const q = aQueued(id);
+  if (q) queue = queue.filter(i => i !== q);
+  else queue.push({ id: newId(), type: 'buyDone', bid: it.id, key: it.key, symbol: it.symbol, qty: it.qty || null, px: it.limit || null, cur: it.cur || '', date: agToday(), createdAt: new Date().toISOString() });
+  await saveQueue();
+  notice = q ? null : { kind: 'ok', text: `Achat de ${it.symbol} noté : envoyez-le au Mac (« À envoyer au Mac »).` };
+  render();
+}
+function aPanel(B) {
+  const A = B && B.buyList; if (!A || !Array.isArray(A.items) || !A.items.length) return '';
+  const todo = A.items.filter(i => !i.done && !aQueued(i.id)).length;
+  return `<div class="panel" data-abuy style="border-left:4px solid var(--ok)"><h2>🛒 À acheter <span class="small muted">${todo} à passer</span></h2>
+    <p class="small muted">Votre liste du Mac (case « À acheter »). Cochez « acheté » une fois l'ordre passé dans IBKR, puis envoyez au Mac : l'achat y sera noté « choix personnel ».</p>
+    <div class="list">${A.items.map(i => { const q = aQueued(i.id), done = !!i.done, c = esc(i.cur || '');
+      return `<div style="display:block;${done || q ? 'opacity:.55;' : ''}" data-aline="${esc(i.symbol)}"><b>${esc(i.symbol)}</b> <span class="small muted">${esc(i.name || '')}${i.note != null ? ' · note ' + n2(i.note) : ''}</span>${i.held ? ' <span class="chip info">en portefeuille</span>' : ''}
+        <div class="small">${i.limit ? `<b>${i.analysed ? (i.now ? 'Acheter maintenant' : 'Acheter sur repli') : 'Ordre à fixer vous-même'} : ${i.qty != null ? i.qty + ' titre(s)' : 'quantité à fixer'} à ${n2(i.limit)} ${c}</b>${i.eur != null ? ` · ≈ <b>${eur(i.eur)}</b>` : ''}` : 'Pas de cours connu : valeur pas encore analysée sur le Mac.'}</div>
+        ${i.limit && i.analysed ? `<div class="small">${i.now ? 'Ordre du jour (LMT, DAY) : vérifiez le cours dans IBKR avant de valider' : 'Ordre à laisser en attente (LMT, GTC)'}</div>` : ''}
+        <div class="small muted">${i.price ? `Cours de l'analyse : ${n2(i.price)} ${c}` : ''}${i.from ? `${i.price ? ' · ' : ''}cochée dans « ${esc(i.from)} »` : ''}</div>
+        ${i.text ? `<div class="small muted">📝 ${esc(i.text)}</div>` : ''}
+        ${done ? `<div class="small" data-adoneok style="color:var(--ok)"><b>✔ Acheté</b> le ${dfr(i.done.d)} (noté sur le Mac)</div>`
+          : `<label class="small" style="display:flex;align-items:center;gap:6px;margin-top:4px"><input type="checkbox" data-adone="${esc(i.id)}" ${q ? 'checked' : ''} onchange="aToggle('${esc(i.id)}')"> ${q ? 'acheté : à envoyer au Mac' : 'cocher une fois l\'ordre passé dans IBKR'}</label>`}</div>`; }).join('')}</div></div>`;
+}
+const bFaire1170 = bFaire;
+bFaire = function (B) { return aPanel(B) + bFaire1170(B); };
 // ---------- Synthèse de la semaine (préparée par le Mac) ----------
 function viewWeek() {
   const W = data && data.weekly;
@@ -1117,7 +1148,7 @@ function viewFile() {
   ${store.get('mf-mobile-file') || store.get('mf-mobile-queue') || bioInfo() ? (confirmForget
     ? `<div class="banner bad">Effacer de cet iPhone le fichier, Face ID et la liste à envoyer${queue.length ? ` (<b>${queue.length} élément(s) non envoyé(s)</b>)` : ''} ? <div class="row" style="margin-top:8px"><button class="btn-ghost" onclick="confirmForget=false;render()">Annuler</button><button class="btn-danger" onclick="forgetAll()">Oui, tout effacer</button></div></div>`
     : `<button class="btn-ghost btn-danger" onclick="forgetAll()">Effacer mes données de cet iPhone</button>`) : ''}
-  <p class="version">MyFinance Poche · version 1.17.0 du 04/12/2026</p>`;
+  <p class="version">MyFinance Poche · version 1.18.0 du 06/12/2026</p>`;
 }
 // ---------- 1.7.0 : montants floutés par défaut dans « Comptes » et « Bourse » (discrétion d'écran, pas une protection) ----------
 // À chaque ouverture, les montants sont floutés ; le bouton 👁 du haut, ou un appui sur un montant flouté, les affiche partout.
