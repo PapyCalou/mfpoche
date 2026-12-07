@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  MyFinance Poche — application iPhone autonome de MyFinance (version 1.18.0 du 06/12/2026)
+  MyFinance Poche — application iPhone autonome de MyFinance (version 1.20.0 du 07/12/2026)
   ------------------------------------------------------------------------------------
   Rôle : noter sur l'iPhone les virements de provisions faits depuis l'application de la banque (alimentation des
   enveloppes, et depuis la 1.2 utilisation d'une provision : épargne → compte courant, enveloppes débitées),
@@ -1008,6 +1008,53 @@ function aPanel(B) {
 }
 const bFaire1170 = bFaire;
 bFaire = function (B) { return aPanel(B) + bFaire1170(B); };
+// ---------- 1.20.0 : rappel des ordres d'achat déjà en attente (MyFinance 17700 ; demande du 07/12/2026) ----------
+// Le Mac ajoute à `buyList` : sur chaque ligne, `pending` (les ordres d'achat déjà posés chez IBKR pour cette valeur) ; et `pend`
+// ({ read, at, old, others }) : si les ordres ont été lus, quand, et les ordres d'achat en attente sur des valeurs hors de la liste.
+// But : ne pas passer deux fois le même achat. Rien ne change si le fichier vient d'une version plus ancienne du Mac.
+function aPendTxt(p) {
+  const tif = p.tif === 'GTC' ? ', valable jusqu\'à annulation' : p.tif === 'DAY' ? ', valable pour la séance' : '';
+  return `${p.qty != null ? n2(p.qty) : '?'} titre(s) ${p.px != null ? 'à ' + n2(p.px) + ' ' + esc(p.cur || '') : 'sans prix'} (${esc(String(p.kind || 'ordre').toLowerCase())}${tif})${p.seen ? ' · vu pour la première fois le ' + dfr(p.seen) : ''}`;
+}
+function aPendLine(i) {
+  return Array.isArray(i.pending) && i.pending.length ? `<div class="small" data-apend="${esc(i.symbol)}" style="margin-top:4px;padding:6px 8px;border-radius:8px;background:var(--warn-soft);color:var(--warn)"><b>⏳ Ordre d'achat déjà en attente dans IBKR</b> : ${i.pending.map(aPendTxt).join('<br>')}<br>Ne le passez pas une seconde fois : modifiez ou annulez l'ordre existant si besoin.</div>` : '';
+}
+function aPendBox(A) {
+  const P = A && A.pend; if (!P) return '';
+  const n = (A.items || []).filter(i => Array.isArray(i.pending) && i.pending.length).length, O = Array.isArray(P.others) ? P.others : [], at = String(P.at || '');
+  const when = at ? `Ordres lus sur le Mac (IB Gateway) le ${dfr(at.slice(0, 10))} à ${at.slice(11, 16).replace(':', ' h ')}` : '';
+  const body = !P.read ? 'Les ordres en attente n\'ont pas été lus sur le Mac (IB Gateway) : vérifiez dans IBKR que vous n\'avez pas déjà posé un ordre avant d\'acheter.'
+    : `${n ? `<b>${n} valeur(s) de la liste</b> ${n > 1 ? 'ont' : 'a'} déjà un ordre d'achat en attente (détail sur la ligne).` : (A.items || []).length ? 'Aucune valeur de la liste n\'a d\'ordre d\'achat en attente.' : ''}
+       ${O.length ? `<div style="margin-top:4px"><b>${O.length} ${(A.items || []).length ? 'autre(s) ordre(s)' : 'ordre(s)'} d'achat en attente</b> :${O.map(p => `<div data-apendother="${esc(p.symbol)}"><b>${esc(p.symbol)}</b> ${esc(p.name || '')} : ${aPendTxt(p)}</div>`).join('')}</div>` : (!n && !(A.items || []).length ? 'Aucun ordre d\'achat en attente n\'a été lu.' : '')}
+       <div class="muted" style="margin-top:4px">${when}${P.old ? ' : <b>pas aujourd\'hui</b>. Un ordre posé, exécuté ou annulé depuis n\'apparaît pas ici' : ''}. Compte IBKR seulement.</div>`;
+  const warn = !P.read || P.old || n > 0 || O.length > 0;
+  return `<div class="small" data-apendbox style="margin:6px 0;padding:8px;border-radius:8px;${warn ? 'background:var(--warn-soft);color:var(--warn)' : 'border:1px solid var(--line)'}"><b>⏳ Ordres d'achat déjà en attente</b><br>${body}</div>`;
+}
+aPanel = function (B) {
+  const A = B && B.buyList; if (!A || !Array.isArray(A.items)) return '';
+  const P = A.pend || null, others = P && Array.isArray(P.others) ? P.others.length : 0;
+  if (!A.items.length && !others) return '';
+  const todo = A.items.filter(i => !i.done && !aQueued(i.id)).length;
+  return `<div class="panel" data-abuy style="border-left:4px solid var(--ok)"><h2>🛒 À acheter <span class="small muted">${todo} à passer</span></h2>
+    ${A.items.length ? '<p class="small muted">Votre liste du Mac (case « À acheter »). Cochez « acheté » une fois l\'ordre passé dans IBKR, puis envoyez au Mac : l\'achat y sera noté « choix personnel ».</p>' : '<p class="small muted">Votre liste « À acheter » du Mac est vide.</p>'}
+    ${aPendBox(A)}
+    <div class="list">${A.items.map(i => { const q = aQueued(i.id), done = !!i.done, c = esc(i.cur || '');
+      return `<div style="display:block;${done || q ? 'opacity:.55;' : ''}" data-aline="${esc(i.symbol)}"><b>${esc(i.symbol)}</b> <span class="small muted">${esc(i.name || '')}${i.note != null ? ' · note ' + n2(i.note) : ''}</span>${i.held ? ' <span class="chip info">en portefeuille</span>' : ''}
+        <div class="small">${i.limit ? `<b>${i.analysed ? (i.now ? 'Acheter maintenant' : 'Acheter sur repli') : 'Ordre à fixer vous-même'} : ${i.qty != null ? i.qty + ' titre(s)' : 'quantité à fixer'} à ${n2(i.limit)} ${c}</b>${i.eur != null ? ` · ≈ <b>${eur(i.eur)}</b>` : ''}` : 'Pas de cours connu : valeur pas encore analysée sur le Mac.'}</div>
+        ${i.limit && i.analysed ? `<div class="small">${i.now ? 'Ordre du jour (LMT, DAY) : vérifiez le cours dans IBKR avant de valider' : 'Ordre à laisser en attente (LMT, GTC)'}</div>` : ''}
+        ${aPendLine(i)}
+        <div class="small muted">${i.price ? `Cours de l'analyse : ${n2(i.price)} ${c}` : ''}${i.from ? `${i.price ? ' · ' : ''}cochée dans « ${esc(i.from)} »` : ''}</div>
+        ${i.text ? `<div class="small muted">📝 ${esc(i.text)}</div>` : ''}
+        ${done ? `<div class="small" data-adoneok style="color:var(--ok)"><b>✔ Acheté</b> le ${dfr(i.done.d)} (noté sur le Mac)</div>`
+          : `<label class="small" style="display:flex;align-items:center;gap:6px;margin-top:4px"><input type="checkbox" data-adone="${esc(i.id)}" ${q ? 'checked' : ''} onchange="aToggle('${esc(i.id)}')"> ${q ? 'acheté : à envoyer au Mac' : 'cocher une fois l\'ordre passé dans IBKR'}</label>`}</div>`; }).join('')}</div></div>`;
+};
+// ---------- 1.19.0 : ce que la dernière mise à jour du Mac a fait (MyFinance 17600 ; demande du 06/12/2026) ----------
+function bUpd(B) {
+  const u = B && B.upd; if (!u || !(u.full > 0)) return '';
+  let d = '';
+  if (u.ms > 0) { const s = Math.round(u.ms / 1000), m = Math.floor(s / 60), r = s % 60; d = s < 60 ? `${s} s` : `${m} min${r ? ' ' + String(r).padStart(2, '0') + ' s' : ''}`; }
+  return `<br><span class="small" id="b-upd">Mise à jour du Mac : ${u.full} valeur(s) analysée(s)${u.light > 0 ? `, ${u.light} en veille de cours` : ''}${d ? `, faite en ${d}` : ''}.</span>`;
+}
 // ---------- Synthèse de la semaine (préparée par le Mac) ----------
 function viewWeek() {
   const W = data && data.weekly;
@@ -1106,7 +1153,7 @@ function viewBourse() {
   const notes = Object.entries(B.notes || {});
   const body = bTab === 'faire' ? bFaire(B) + viewWeek() : bTab === 'plan' ? bPlan(B) : bTab === 'ordres' ? bOrders(B) : bTab === 'radar' ? bChanges(B) + viewRadar()
     : viewWeek() + bPortfolio(B) + (notes.length ? `<details class="panel"><summary><b>📒 Notes du carnet</b> <span class="small muted">${notes.length} valeur(s)</span></summary>${notes.map(([sym, l]) => `<details><summary><b>${esc(sym)}</b> <span class="small muted">${l.length} note(s)</span></summary>${l.map(e => `<div class="small" style="margin:6px 0"><b>${dfr(e.date)}</b> · ${esc(e.type)} · ${esc(e.title)}<br><span class="muted">${esc(e.text)}</span></div>`).join('')}</details>`).join('')}</details>` : '');
-  return bNav(B) + `<div class="banner ${age > 30 ? 'bad' : 'info'}">Analyse du ${dfr(lday(B.at))} à ${hm(B.at)}${age > 30 ? ' : ancienne, ouvrez un fichier plus récent ou relancez l\'analyse sur le Mac' : ''}. Lecture seule.</div>
+  return bNav(B) + `<div class="banner ${age > 30 ? 'bad' : 'info'}">Analyse du ${dfr(lday(B.at))} à ${hm(B.at)}${age > 30 ? ' : ancienne, ouvrez un fichier plus récent ou relancez l\'analyse sur le Mac' : ''}. Lecture seule.${bUpd(B)}</div>
     ${body}
     <p class="small muted">Calculs automatiques, pas des conseils personnalisés. Vérifiez cours et devise chez votre courtier avant tout ordre.</p>`;
 }
@@ -1148,7 +1195,7 @@ function viewFile() {
   ${store.get('mf-mobile-file') || store.get('mf-mobile-queue') || bioInfo() ? (confirmForget
     ? `<div class="banner bad">Effacer de cet iPhone le fichier, Face ID et la liste à envoyer${queue.length ? ` (<b>${queue.length} élément(s) non envoyé(s)</b>)` : ''} ? <div class="row" style="margin-top:8px"><button class="btn-ghost" onclick="confirmForget=false;render()">Annuler</button><button class="btn-danger" onclick="forgetAll()">Oui, tout effacer</button></div></div>`
     : `<button class="btn-ghost btn-danger" onclick="forgetAll()">Effacer mes données de cet iPhone</button>`) : ''}
-  <p class="version">MyFinance Poche · version 1.18.0 du 06/12/2026</p>`;
+  <p class="version">MyFinance Poche · version 1.20.0 du 07/12/2026</p>`;
 }
 // ---------- 1.7.0 : montants floutés par défaut dans « Comptes » et « Bourse » (discrétion d'écran, pas une protection) ----------
 // À chaque ouverture, les montants sont floutés ; le bouton 👁 du haut, ou un appui sur un montant flouté, les affiche partout.
