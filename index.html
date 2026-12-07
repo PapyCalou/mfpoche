@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  MyFinance Poche — application iPhone autonome de MyFinance (version 1.20.0 du 07/12/2026)
+  MyFinance Poche — application iPhone autonome de MyFinance (version 1.21.0 du 07/12/2026)
   ------------------------------------------------------------------------------------
   Rôle : noter sur l'iPhone les virements de provisions faits depuis l'application de la banque (alimentation des
   enveloppes, et depuis la 1.2 utilisation d'une provision : épargne → compte courant, enveloppes débitées),
@@ -856,7 +856,7 @@ function bFaire(B) {
     ${sec('data-fnow', `🟢 Acheter maintenant <span class="small muted">${now.length}</span>`, '', now.map(l => fBuy(B, l)).join('') || '<div class="muted small">Aucun achat immédiat proposé pour ce montant.</div>')}
     ${sec('data-fdip', `🟡 Acheter sur repli <span class="small muted">${dip.length}</span>`, '', dip.map(l => fBuy(B, l)).join('') || '<div class="muted small">Aucun achat sur repli proposé pour ce montant.</div>')}
     ${sells.length ? `<details class="panel" data-fsells><summary><b>🔻 Vendre ou rééquilibrer</b> <span class="small muted">${sells.length} ligne(s) · avis du Plan</span></summary><div class="list">${sells.map(l => `<div style="display:block;${fDim(B, l, 'sell')}">${fHead(l)} <span class="chip ${l.k === 'sell' ? 'bad' : 'warn'}">${esc(l.label)}</span><div class="small"><b>${esc(l.sell || '')}</b></div>${l.why ? `<div class="small muted">${esc(l.why)}</div>` : ''}${ibLink(l.url)}${fDone(B, l, 'sell')}</div>`).join('')}</div></details>` : ''}
-    ${idle.length ? `<details class="panel" data-fidle><summary><b>💤 Bonnes valeurs, pas retenues aujourd'hui</b> <span class="small muted">${idle.length}</span></summary><div class="list">${idle.map(l => `<div style="display:block">${fHead(l)}<div class="small muted">${esc(l.why || '')}</div></div>`).join('')}</div></details>` : ''}`;
+    ${idle.length ? `<details class="panel" data-fidle><summary><b>💤 Bonnes valeurs, pas retenues (autre raison que les liquidités)</b> <span class="small muted">${idle.length}</span></summary><div class="list">${idle.map(l => `<div style="display:block">${fHead(l)}<div class="small muted">${esc(l.why || '')}</div></div>`).join('')}</div></details>` : ''}`;
 }
 // ---------- 1.14.0 : un seul stop à poser (Plan et Radar réunis ; demande du 02/12/2026, MyFinance 15600) ----------
 // Tant qu'une alerte du Radar est ouverte sur une ligne, le Mac envoie son avis (`stopRadar`). Une seule valeur est affichée : la plus serrée
@@ -1008,6 +1008,32 @@ function aPanel(B) {
 }
 const bFaire1170 = bFaire;
 bFaire = function (B) { return aPanel(B) + bFaire1170(B); };
+// ---------- 1.21.0 : « À acheter, liquidités insuffisantes » (MyFinance 17800 ; demande du 07/12/2026) ----------
+// Le Mac envoie, pour une bonne valeur que seules les liquidités empêchent d'acheter : `k: 'needcash'` et `need` (l'ordre qu'il faudrait
+// passer, le montant manquant) ; et `decide.need` : le total et les lignes les moins bien notées, pour arbitrer. Rien n'est à passer
+// tant que l'argent n'est pas là. Rien ne change si le fichier vient d'une version plus ancienne du Mac.
+function fNeed(l) { const n = l.need || {};
+  return `<div style="display:block" data-fneedline="${esc(l.symbol)}">${fHead(l)} <span class="chip info">${esc(l.label || 'À acheter, liquidités insuffisantes')}</span>
+    ${n.qty ? `<div class="small"><b>Il faudrait acheter ${n2(n.qty)} titre(s) à ${n2(n.limit)} ${esc(n.cur || '')}</b> · ≈ <b>${eur(n.eur)}</b></div>` : ''}
+    <div class="small" style="color:var(--warn)">${n.miss > 0 ? `Vos liquidités ne le permettent pas : il manque <b>${eur(n.miss)}</b>.` : esc(l.why || '')}</div>
+    <div class="small muted">Cours de l'analyse : ${n2(l.price)} ${esc(l.cur || '')}${l.past ? ' · détenue par le passé' : ''} · aucun ordre à passer tant que l'argent n'est pas là</div>${ibLink(l.url)}</div>`; }
+function fNeedBox(D) {
+  const L = (D.lines || []).filter(l => l.k === 'needcash'); if (!L.length) return '';
+  const M = D.need || null, A = (M && Array.isArray(M.arb)) ? M.arb : [];
+  return `<div class="panel" data-fneed style="border-left:4px solid var(--warn)"><h2>💶 À acheter, liquidités insuffisantes <span class="small muted">${L.length}</span></h2>
+    ${M ? `<p class="small"><b>${n2(M.n)} valeur(s) à acheter pour ${eur(M.total)}</b> : ${M.miss > 0 ? `il vous manque <b>${eur(M.miss)}</b>` : 'le montant à placer choisi est épuisé'}.</p>
+      <p class="small muted">Liquidités ${eur(M.cash)}${M.reserved ? ` · ordres d'achat en attente ${eur(M.reserved)}` : ''} · réserve à garder (${n2(M.targetPct)} %) ${eur(M.target)} · reste à placer ${eur(M.left)}</p>` : ''}
+    <div class="list">${L.map(fNeed).join('')}</div>
+    ${A.length ? `<p class="small" style="margin-top:8px"><b>Pour arbitrer</b> : ce que la vente de vos lignes les moins bien notées libérerait</p>${A.map(a => `<div class="small" data-fneedarb="${esc(a.symbol)}" style="margin:4px 0"><b>${esc(a.symbol)}</b> ${esc(a.name || '')} · note ${a.note == null ? 'inconnue' : n2(a.note)} · ${esc(a.tag || '')} : ≈ <b>${eur(a.value)}</b></div>`).join('')}` : ''}
+    <p class="small muted" style="margin-top:6px">MyFinance ne vend rien à votre place : c'est à vous d'arbitrer. Montants avant frais et impôt.</p></div>`; }
+const bFaire1200 = bFaire;
+bFaire = function (B) {
+  let h = bFaire1200(B); const D = B && B.decide; if (!D) return h;
+  let box = ''; try { box = fNeedBox(D); } catch (e) { box = ''; }
+  if (!box) return h;
+  const marks = ['<details class="panel" data-fsells', '<details class="panel" data-fidle'], at = marks.map(m => h.indexOf(m)).filter(i => i >= 0).sort((a, b) => a - b)[0];
+  return at == null ? h + box : h.slice(0, at) + box + h.slice(at);
+};
 // ---------- 1.20.0 : rappel des ordres d'achat déjà en attente (MyFinance 17700 ; demande du 07/12/2026) ----------
 // Le Mac ajoute à `buyList` : sur chaque ligne, `pending` (les ordres d'achat déjà posés chez IBKR pour cette valeur) ; et `pend`
 // ({ read, at, old, others }) : si les ordres ont été lus, quand, et les ordres d'achat en attente sur des valeurs hors de la liste.
@@ -1195,7 +1221,7 @@ function viewFile() {
   ${store.get('mf-mobile-file') || store.get('mf-mobile-queue') || bioInfo() ? (confirmForget
     ? `<div class="banner bad">Effacer de cet iPhone le fichier, Face ID et la liste à envoyer${queue.length ? ` (<b>${queue.length} élément(s) non envoyé(s)</b>)` : ''} ? <div class="row" style="margin-top:8px"><button class="btn-ghost" onclick="confirmForget=false;render()">Annuler</button><button class="btn-danger" onclick="forgetAll()">Oui, tout effacer</button></div></div>`
     : `<button class="btn-ghost btn-danger" onclick="forgetAll()">Effacer mes données de cet iPhone</button>`) : ''}
-  <p class="version">MyFinance Poche · version 1.20.0 du 07/12/2026</p>`;
+  <p class="version">MyFinance Poche · version 1.21.0 du 07/12/2026</p>`;
 }
 // ---------- 1.7.0 : montants floutés par défaut dans « Comptes » et « Bourse » (discrétion d'écran, pas une protection) ----------
 // À chaque ouverture, les montants sont floutés ; le bouton 👁 du haut, ou un appui sur un montant flouté, les affiche partout.
