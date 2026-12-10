@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  MyFinance Poche — application iPhone autonome de MyFinance (version 1.21.0 du 07/12/2026)
+  MyFinance Poche — application iPhone autonome de MyFinance (version 1.22.0 du 10/12/2026)
   ------------------------------------------------------------------------------------
   Rôle : noter sur l'iPhone les virements de provisions faits depuis l'application de la banque (alimentation des
   enveloppes, et depuis la 1.2 utilisation d'une provision : épargne → compte courant, enveloppes débitées),
@@ -1221,7 +1221,7 @@ function viewFile() {
   ${store.get('mf-mobile-file') || store.get('mf-mobile-queue') || bioInfo() ? (confirmForget
     ? `<div class="banner bad">Effacer de cet iPhone le fichier, Face ID et la liste à envoyer${queue.length ? ` (<b>${queue.length} élément(s) non envoyé(s)</b>)` : ''} ? <div class="row" style="margin-top:8px"><button class="btn-ghost" onclick="confirmForget=false;render()">Annuler</button><button class="btn-danger" onclick="forgetAll()">Oui, tout effacer</button></div></div>`
     : `<button class="btn-ghost btn-danger" onclick="forgetAll()">Effacer mes données de cet iPhone</button>`) : ''}
-  <p class="version">MyFinance Poche · version 1.21.0 du 07/12/2026</p>`;
+  <p class="version">MyFinance Poche · version 1.22.0 du 10/12/2026</p>`;
 }
 // ---------- 1.7.0 : montants floutés par défaut dans « Comptes » et « Bourse » (discrétion d'écran, pas une protection) ----------
 // À chaque ouverture, les montants sont floutés ; le bouton 👁 du haut, ou un appui sur un montant flouté, les affiche partout.
@@ -1325,6 +1325,7 @@ function scanPanel() {
     ${n ? `<label class="small" style="display:block;margin-top:10px">De quoi s'agit-il ? (facultatif, aide le Mac à le ranger)<input id="scan-label" type="text" value="${esc(scan.label)}" oninput="scan.label=this.value" placeholder="Facture plombier, avis d'impôt…" style="width:100%;margin-top:4px"></label>
     <button class="btn-primary" id="scan-send" onclick="scanSend()" style="margin-top:10px">Envoyer au Mac (dossier À traiter)</button>
     <p class="small muted">Dans la feuille de partage, touchez <b>OneDrive</b>, puis choisissez <b>MyFinance › À traiter</b> (OneDrive retient le dossier la fois suivante). <button class="btn-ghost" style="padding:2px 8px" onclick="scanReset()">Tout effacer</button></p>` : ''}
+    <p class="small muted"><b>Plus direct, sans MF Poche :</b> dans l'app <b>Fichiers</b>, ouvrez <b>OneDrive › MyFinance › À traiter</b>, touchez <b>⋯ › Numériser des documents</b> (si l'option est proposée) : le PDF recadré arrive tout seul dans le dossier. Ajoutez ce dossier aux <b>Favoris</b> de Fichiers pour y aller en un geste.</p>
     <p class="small muted">Une photo n'a pas de texte : le Mac saura la ranger, mais pas y lire des montants. Pour un document dont MyFinance doit lire les chiffres, préférez le PDF d'origine.</p></div>`;
 }
 
