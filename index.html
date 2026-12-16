@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  MyFinance Poche — application iPhone autonome de MyFinance (version 1.22.0 du 10/12/2026)
+  MyFinance Poche — application iPhone autonome de MyFinance (version 1.23.0 du 16/12/2026)
   ------------------------------------------------------------------------------------
   Rôle : noter sur l'iPhone les virements de provisions faits depuis l'application de la banque (alimentation des
   enveloppes, et depuis la 1.2 utilisation d'une provision : épargne → compte courant, enveloppes débitées),
@@ -373,12 +373,15 @@ async function addUse(ev) {
 }
 function useForm() {
   const envs = data.envelopes || [];
-  const sav = (data.accounts || []).filter(a => !a.current && !a.debt && a.liquid !== false), cur = (data.accounts || []).filter(a => a.current);
+  // 1.23.0 : tous les comptes sauf les emprunts ; l'épargne d'abord, puis les placements (compte titres, PEA…), puis les autres comptes courants
+  const all = (data.accounts || []).filter(a => !a.debt), cur = (data.accounts || []).filter(a => a.current);
+  const sav = all.filter(a => !a.current && a.liquid !== false), inv = all.filter(a => !a.current && a.liquid === false), oth = all.filter(a => a.current);
+  const uOpt = a => `<option value="${esc(a.id)}" ${a.id === p.to ? 'selected' : ''}>${esc(a.name)} — ${esc(a.bank)}${a.num ? ' …' + esc(a.num) : ''}</option>`;
   const p = data.plan || {};
   return `<form class="panel" style="border-style:dashed" onsubmit="addUse(event)">
       <div class="row"><label class="field">Date du virement<input id="u-date" type="date" value="${today()}" required></label>
       <label class="field">Montant viré (€)<input id="u-amount" type="text" inputmode="decimal" oninput="this.dataset.touched=1" required></label></div>
-      <label class="field">Depuis (épargne)<select id="u-from">${sav.map(a => `<option value="${esc(a.id)}" ${a.id === p.to ? 'selected' : ''}>${esc(a.name)} — ${esc(a.bank)}${a.num ? ' …' + esc(a.num) : ''}</option>`).join('')}</select></label>
+      <label class="field">Depuis (le compte qui paie)<select id="u-from">${sav.map(uOpt).join('')}${inv.length ? `<optgroup label="Placements (compte titres, PEA…)">${inv.map(uOpt).join('')}</optgroup>` : ''}${oth.length ? `<optgroup label="Autres comptes courants">${oth.map(uOpt).join('')}</optgroup>` : ''}</select><span class="small muted">Tous vos comptes, sauf les emprunts : épargne, compte titres, PEA, autre compte courant.</span></label>
       <label class="field">Vers (compte courant)<select id="u-to">${cur.map(a => `<option value="${esc(a.id)}" ${a.id === p.from ? 'selected' : ''}>${esc(a.name)} — ${esc(a.bank)}${a.num ? ' …' + esc(a.num) : ''}</option>`).join('')}</select></label>
       <div class="field">Enveloppes à débiter <span class="small muted">(total <b id="u-total">0,00 €</b>)</span>
         <div class="list">${envs.map((e, i) => `<div><span class="name">${esc(e.name)}<span class="small muted"> · solde ${eur(e.balance)}</span></span><input id="u-e${i}" type="text" inputmode="decimal" placeholder="0" oninput="useSync()" style="width:6.5rem;text-align:right"></div>`).join('') || '<div class="muted">Aucune enveloppe dans le fichier du Mac.</div>'}</div></div>
@@ -1221,7 +1224,7 @@ function viewFile() {
   ${store.get('mf-mobile-file') || store.get('mf-mobile-queue') || bioInfo() ? (confirmForget
     ? `<div class="banner bad">Effacer de cet iPhone le fichier, Face ID et la liste à envoyer${queue.length ? ` (<b>${queue.length} élément(s) non envoyé(s)</b>)` : ''} ? <div class="row" style="margin-top:8px"><button class="btn-ghost" onclick="confirmForget=false;render()">Annuler</button><button class="btn-danger" onclick="forgetAll()">Oui, tout effacer</button></div></div>`
     : `<button class="btn-ghost btn-danger" onclick="forgetAll()">Effacer mes données de cet iPhone</button>`) : ''}
-  <p class="version">MyFinance Poche · version 1.22.0 du 10/12/2026</p>`;
+  <p class="version">MyFinance Poche · version 1.23.0 du 16/12/2026</p>`;
 }
 // ---------- 1.7.0 : montants floutés par défaut dans « Comptes » et « Bourse » (discrétion d'écran, pas une protection) ----------
 // À chaque ouverture, les montants sont floutés ; le bouton 👁 du haut, ou un appui sur un montant flouté, les affiche partout.
