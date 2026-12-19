@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  MyFinance Poche — application iPhone autonome de MyFinance (version 1.23.0 du 16/12/2026)
+  MyFinance Poche — application iPhone autonome de MyFinance (version 1.25.0 du 18/12/2026)
   ------------------------------------------------------------------------------------
   Rôle : noter sur l'iPhone les virements de provisions faits depuis l'application de la banque (alimentation des
   enveloppes, et depuis la 1.2 utilisation d'une provision : épargne → compte courant, enveloppes débitées),
@@ -694,10 +694,33 @@ function viewMonth() {
     <span>${m.missing ? '<span class="chip bad">manquant</span>' : m.done ? '<span class="chip ok">✓ viré</span>' : `<span class="chip warn">${eur(m.pending)} à virer</span>`}</span></div>`).join('') || '<div class="muted">Aucun mois.</div>'}</div></div>
   <div class="panel"><h2>Derniers virements</h2><div class="list">${(data.transfers || []).slice(0, 12).map(t => `<div><span class="name">${dfr(t.date)} · ${esc(accName(t.from))} → ${esc(accName(t.to))}${t.provisions ? ' <span class="chip info">provisions</span>' : ''}</span><span class="money">${eur(t.amount)}</span></div>`).join('') || '<div class="muted">Aucun virement récent.</div>'}</div></div>`;
 }
+// ===== 1.25.0 : une remarque (idée, défaut) saisie sur l'iPhone, envoyée au Mac comme les autres éléments (D-20261218-02) =====
+const canRemark = () => !!(data && Array.isArray(data.caps) && data.caps.includes('remark'));
+let remOpen = false;
+function remarkPanel() {
+  if (!data) return '';
+  if (!canRemark()) return `<div class="panel"><h2>💡 Une remarque pour MyFinance</h2><p class="small muted"><b>Indisponible pour l'instant</b> : il faut d'abord MyFinance version 26500 ou plus récente sur le Mac, puis rouvrir ici le fichier du Mac.</p></div>`;
+  return `<div class="panel" data-remark><div class="top"><h2>💡 Une remarque pour MyFinance</h2></div>
+    <p class="small muted">Une idée, un défaut, une question qui vous vient loin du Mac ? Écrivez-la ici (le micro du clavier de l'iPhone marche). Elle part avec le prochain envoi et arrive au Mac dans « Demandes d'amélioration », comme si vous l'aviez saisie là-bas.</p>
+    ${remOpen ? `<form onsubmit="addRemark(event)"><label class="field">Titre court<input id="rm-t" type="text" maxlength="120" placeholder="ex. Saisir une remarque sur l'iPhone"></label>
+      <label class="field">Votre remarque<textarea id="rm-x" rows="5" maxlength="4000" placeholder="Décrivez ce que vous voulez, ou ce qui ne va pas."></textarea></label>
+      <div class="row"><button type="button" class="btn-ghost" onclick="remOpen=false;render()">Annuler</button><button type="submit" class="btn-primary">Ajouter à l'envoi</button></div></form>`
+      : `<button class="btn-primary" onclick="${data && data.example ? 'exampleGuard()' : 'remOpen=true;render();setTimeout(()=>{const e=$(\'rm-t\');if(e)e.focus()},40)'}">Écrire une remarque</button>`}
+  </div>`;
+}
+async function addRemark(ev) {
+  ev.preventDefault();
+  if (exampleGuard()) return;
+  const titre = $('rm-t').value.trim(), texte = $('rm-x').value.trim();
+  if (!titre && !texte) { notice = { kind: 'bad', text: 'Écrivez au moins un titre ou un texte.' }; render(); return; }
+  queue.push({ id: newId(), type: 'remark', titre: titre || texte.slice(0, 60), texte, date: today(), createdAt: new Date().toISOString() }); await saveQueue();
+  remOpen = false; notice = { kind: 'ok', text: 'Remarque notée. Envoyez-la au Mac (bouton « Envoyer au Mac » plus bas).' };
+  render();
+}
 function viewQueue() {
   if (!data) return scanPanel() + viewFile();
-  return scanPanel() + `<div class="panel"><div class="top"><h2>À envoyer au Mac</h2><span class="chip ${queue.length ? 'warn' : 'ok'}">${queue.length} élément(s)</span></div>
-    <div class="list">${queue.map(i => `<div><span class="name">${i.type === 'use' ? `<b>${eur(i.amount)}</b> le ${dfr(i.date)} <span class="chip info">utilisation</span><br><span class="small muted">${esc(accName(i.from))} → ${esc(accName(i.to))} · ${(i.lines || []).map(l => esc(l.name) + ' ' + eur(l.amount)).join(' · ')}${i.note ? ' · ' + esc(i.note) : ''}</span>` : i.type === 'installments' ? `<b>${eur(i.total)}</b> en ${(i.items || []).length} fois <span class="chip info">achat en plusieurs fois</span><br><span class="small muted">${esc(i.merchant)} via ${esc(i.org)} · ${esc(accName(i.account))} · du ${dfr(((i.items || [])[0] || {}).date)} au ${dfr(((i.items || [])[(i.items || []).length - 1] || {}).date)}${i.note ? ' · ' + esc(i.note) : ''}</span>` : i.type === 'transit' ? `<b>${eur(i.amount)}</b> le ${dfr(i.date)} <span class="chip info">déplacement</span><br><span class="small muted">${esc(accName(i.from))} → ${esc(accName(i.via))} → ${esc(accName(i.to))}${i.note ? ' · ' + esc(i.note) : ''}</span>` : i.type === 'transfer' ? `<b>${eur(i.amount)}</b> le ${dfr(i.date)}<br><span class="small muted">${esc(accName(i.from))} → ${esc(accName(i.to))}${i.months && i.months.length ? ' · ' + i.months.map(esc).join(', ') : ''}${(i.lines || []).length ? ' · ' + i.lines.map(l => esc(l.name) + ' ' + eur(l.amount)).join(' · ') : ''}${i.note ? ' · ' + esc(i.note) : ''}</span>` : i.type === 'buyDone' ? `<b>${esc(i.symbol)}</b> acheté le ${dfr(i.date)} <span class="chip info">liste « À acheter »</span><br><span class="small muted">${i.qty ? n2(i.qty) + ' titre(s)' : ''}${i.px ? ' à ' + n2(i.px) + ' ' + esc(i.cur || '') : ''} · origine : choix personnel</span>` : `Provisions de <b>${esc(i.month)}</b> à enregistrer`}</span>
+  return scanPanel() + remarkPanel() + `<div class="panel"><div class="top"><h2>À envoyer au Mac</h2><span class="chip ${queue.length ? 'warn' : 'ok'}">${queue.length} élément(s)</span></div>
+    <div class="list">${queue.map(i => `<div><span class="name">${i.type === 'use' ? `<b>${eur(i.amount)}</b> le ${dfr(i.date)} <span class="chip info">utilisation</span><br><span class="small muted">${esc(accName(i.from))} → ${esc(accName(i.to))} · ${(i.lines || []).map(l => esc(l.name) + ' ' + eur(l.amount)).join(' · ')}${i.note ? ' · ' + esc(i.note) : ''}</span>` : i.type === 'installments' ? `<b>${eur(i.total)}</b> en ${(i.items || []).length} fois <span class="chip info">achat en plusieurs fois</span><br><span class="small muted">${esc(i.merchant)} via ${esc(i.org)} · ${esc(accName(i.account))} · du ${dfr(((i.items || [])[0] || {}).date)} au ${dfr(((i.items || [])[(i.items || []).length - 1] || {}).date)}${i.note ? ' · ' + esc(i.note) : ''}</span>` : i.type === 'transit' ? `<b>${eur(i.amount)}</b> le ${dfr(i.date)} <span class="chip info">déplacement</span><br><span class="small muted">${esc(accName(i.from))} → ${esc(accName(i.via))} → ${esc(accName(i.to))}${i.note ? ' · ' + esc(i.note) : ''}</span>` : i.type === 'transfer' ? `<b>${eur(i.amount)}</b> le ${dfr(i.date)}<br><span class="small muted">${esc(accName(i.from))} → ${esc(accName(i.to))}${i.months && i.months.length ? ' · ' + i.months.map(esc).join(', ') : ''}${(i.lines || []).length ? ' · ' + i.lines.map(l => esc(l.name) + ' ' + eur(l.amount)).join(' · ') : ''}${i.note ? ' · ' + esc(i.note) : ''}</span>` : i.type === 'buyDone' ? `<b>${esc(i.symbol)}</b> acheté le ${dfr(i.date)} <span class="chip info">liste « À acheter »</span><br><span class="small muted">${i.qty ? n2(i.qty) + ' titre(s)' : ''}${i.px ? ' à ' + n2(i.px) + ' ' + esc(i.cur || '') : ''} · origine : choix personnel</span>` : i.type === 'remark' ? `<b>${esc(i.titre || 'Remarque')}</b> <span class="chip info">remarque</span><br><span class="small muted">${esc(String(i.texte || '').slice(0, 160))}${String(i.texte || '').length > 160 ? '…' : ''}</span>` : `Provisions de <b>${esc(i.month)}</b> à enregistrer`}</span>
       <button class="btn-ghost btn-danger" style="padding:6px 10px" onclick="removeItem('${esc(i.id)}')" aria-label="Retirer">Retirer</button></div>`).join('') || '<div class="muted">Rien à envoyer. Notez un virement dans « Ce mois ».</div>'}</div>
     <button class="btn-primary" onclick="sendToMac()" ${queue.length ? '' : 'disabled'}>Envoyer au Mac (fichier pour OneDrive)</button>
     ${sentHtml()}
@@ -1004,6 +1027,8 @@ function aPanel(B) {
       return `<div style="display:block;${done || q ? 'opacity:.55;' : ''}" data-aline="${esc(i.symbol)}"><b>${esc(i.symbol)}</b> <span class="small muted">${esc(i.name || '')}${i.note != null ? ' · note ' + n2(i.note) : ''}</span>${i.held ? ' <span class="chip info">en portefeuille</span>' : ''}
         <div class="small">${i.limit ? `<b>${i.analysed ? (i.now ? 'Acheter maintenant' : 'Acheter sur repli') : 'Ordre à fixer vous-même'} : ${i.qty != null ? i.qty + ' titre(s)' : 'quantité à fixer'} à ${n2(i.limit)} ${c}</b>${i.eur != null ? ` · ≈ <b>${eur(i.eur)}</b>` : ''}` : 'Pas de cours connu : valeur pas encore analysée sur le Mac.'}</div>
         ${i.limit && i.analysed ? `<div class="small">${i.now ? 'Ordre du jour (LMT, DAY) : vérifiez le cours dans IBKR avant de valider' : 'Ordre à laisser en attente (LMT, GTC)'}</div>` : ''}
+        ${i.limit && i.qty != null && i.amt > 0 ? `<div class="small muted" data-abuynote>Quantité calculée d'après un montant de <b>${eur(i.amt)}</b> pour cet achat (réglé sur le Mac) : <b>${i.qty}</b> titre(s) <b>en plus</b>${i.held ? ` des <b>${n2(i.held)}</b> déjà détenus` : ''}, sans viser un nombre total de titres.</div>` : ''}
+        ${i.dec && i.dec.qty !== i.qty ? `<div class="small" style="color:var(--info,#7aa7ff)" data-abuydec>« Décider » (sur le Mac) propose ${n2(i.dec.qty)} titre(s) selon vos liquidités et vos plafonds.</div>` : ''}
         <div class="small muted">${i.price ? `Cours de l'analyse : ${n2(i.price)} ${c}` : ''}${i.from ? `${i.price ? ' · ' : ''}cochée dans « ${esc(i.from)} »` : ''}</div>
         ${i.text ? `<div class="small muted">📝 ${esc(i.text)}</div>` : ''}
         ${done ? `<div class="small" data-adoneok style="color:var(--ok)"><b>✔ Acheté</b> le ${dfr(i.done.d)} (noté sur le Mac)</div>`
@@ -1071,6 +1096,8 @@ aPanel = function (B) {
       return `<div style="display:block;${done || q ? 'opacity:.55;' : ''}" data-aline="${esc(i.symbol)}"><b>${esc(i.symbol)}</b> <span class="small muted">${esc(i.name || '')}${i.note != null ? ' · note ' + n2(i.note) : ''}</span>${i.held ? ' <span class="chip info">en portefeuille</span>' : ''}
         <div class="small">${i.limit ? `<b>${i.analysed ? (i.now ? 'Acheter maintenant' : 'Acheter sur repli') : 'Ordre à fixer vous-même'} : ${i.qty != null ? i.qty + ' titre(s)' : 'quantité à fixer'} à ${n2(i.limit)} ${c}</b>${i.eur != null ? ` · ≈ <b>${eur(i.eur)}</b>` : ''}` : 'Pas de cours connu : valeur pas encore analysée sur le Mac.'}</div>
         ${i.limit && i.analysed ? `<div class="small">${i.now ? 'Ordre du jour (LMT, DAY) : vérifiez le cours dans IBKR avant de valider' : 'Ordre à laisser en attente (LMT, GTC)'}</div>` : ''}
+        ${i.limit && i.qty != null && i.amt > 0 ? `<div class="small muted" data-abuynote>Quantité calculée d'après un montant de <b>${eur(i.amt)}</b> pour cet achat (réglé sur le Mac) : <b>${i.qty}</b> titre(s) <b>en plus</b>${i.held ? ` des <b>${n2(i.held)}</b> déjà détenus` : ''}, sans viser un nombre total de titres.</div>` : ''}
+        ${i.dec && i.dec.qty !== i.qty ? `<div class="small" style="color:var(--info,#7aa7ff)" data-abuydec>« Décider » (sur le Mac) propose ${n2(i.dec.qty)} titre(s) selon vos liquidités et vos plafonds.</div>` : ''}
         ${aPendLine(i)}
         <div class="small muted">${i.price ? `Cours de l'analyse : ${n2(i.price)} ${c}` : ''}${i.from ? `${i.price ? ' · ' : ''}cochée dans « ${esc(i.from)} »` : ''}</div>
         ${i.text ? `<div class="small muted">📝 ${esc(i.text)}</div>` : ''}
@@ -1224,7 +1251,7 @@ function viewFile() {
   ${store.get('mf-mobile-file') || store.get('mf-mobile-queue') || bioInfo() ? (confirmForget
     ? `<div class="banner bad">Effacer de cet iPhone le fichier, Face ID et la liste à envoyer${queue.length ? ` (<b>${queue.length} élément(s) non envoyé(s)</b>)` : ''} ? <div class="row" style="margin-top:8px"><button class="btn-ghost" onclick="confirmForget=false;render()">Annuler</button><button class="btn-danger" onclick="forgetAll()">Oui, tout effacer</button></div></div>`
     : `<button class="btn-ghost btn-danger" onclick="forgetAll()">Effacer mes données de cet iPhone</button>`) : ''}
-  <p class="version">MyFinance Poche · version 1.23.0 du 16/12/2026</p>`;
+  <p class="version">MyFinance Poche · version 1.25.0 du 18/12/2026</p>`;
 }
 // ---------- 1.7.0 : montants floutés par défaut dans « Comptes » et « Bourse » (discrétion d'écran, pas une protection) ----------
 // À chaque ouverture, les montants sont floutés ; le bouton 👁 du haut, ou un appui sur un montant flouté, les affiche partout.
@@ -1258,16 +1285,139 @@ function render() {
 // ---------- 1.10.0 : scanner un document et l'envoyer dans « À traiter » ----------
 // Les photos sont réduites (1 754 points au plus), réunies dans un seul PDF fabriqué ici, puis remises à la feuille de partage :
 // l'utilisateur choisit OneDrive › MyFinance › À traiter. Rien n'est envoyé ailleurs, rien n'est gardé dans l'application.
-let scan = { pages: [], label: '', busy: false, msg: '' };
+// ---------- 1.24.0 : document photographié recadré, redressé, rendu au choix (MyFinance 24700, D-20261217-09) ----------
+// Tout se fait sur l'iPhone (canvas) : rien n'est envoyé ailleurs. Après la photo : les 4 coins de la page sont cherchés (zone claire la
+// plus grande), la page est redressée (perspective), tournée si besoin, puis rendue au choix : « Original », « Document couleur »
+// (éclairage mis à plat : ombres effacées, fond blanchi, contraste renforcé), « Noir et blanc » (texte net, fichier léger).
+// Les calculs travaillent sur des images {w, h, d: Uint8ClampedArray RGBA} : ils se vérifient sans navigateur.
+let scan = { pages: [], label: '', busy: false, msg: '', mode: 'couleur', edit: -1 };
 const SCAN_MAX = 1754;
+const SCAN_MODES = { orig: 'Original', couleur: 'Document couleur', nb: 'Noir et blanc' };
+function scanFresh() { return { pages: [], label: '', busy: false, msg: '', mode: scan && scan.mode || 'couleur', edit: -1 }; }
+function scanNew(w, h) { return { w, h, d: new Uint8ClampedArray(w * h * 4) }; }
+function scanLum(d, i) { return 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; }
+// Réduction par moyenne de blocs (pour la recherche des coins)
+function scanShrink(img, maxSide) {
+  const k = Math.max(1, Math.ceil(Math.max(img.w, img.h) / maxSide)), w = Math.max(1, Math.floor(img.w / k)), h = Math.max(1, Math.floor(img.h / k)), g = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, n = 0; for (let yy = y * k; yy < (y + 1) * k && yy < img.h; yy++) for (let xx = x * k; xx < (x + 1) * k && xx < img.w; xx++) { s += scanLum(img.d, (yy * img.w + xx) * 4); n++; } g[y * w + x] = n ? s / n : 0; }
+  return { w, h, g, k };
+}
+function scanOtsu(g) {
+  const H = new Array(256).fill(0); g.forEach(v => H[Math.max(0, Math.min(255, v | 0))]++);
+  const N = g.length; let sum = 0; for (let i = 0; i < 256; i++) sum += i * H[i];
+  let sB = 0, wB = 0, best = 0, t = 128;
+  for (let i = 0; i < 256; i++) { wB += H[i]; if (!wB) continue; const wF = N - wB; if (!wF) break; sB += i * H[i]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > best) { best = v; t = i; } }
+  return t;
+}
+// Les 4 coins de la page (haut gauche, haut droit, bas droit, bas gauche), en points de l'image ; toute l'image si rien de net
+function scanDetect(img) {
+  const full = [[0, 0], [img.w - 1, 0], [img.w - 1, img.h - 1], [0, img.h - 1]];
+  try {
+    const S = scanShrink(img, 220), t = scanOtsu(S.g), w = S.w, h = S.h, seen = new Uint8Array(w * h);
+    let best = null;
+    for (let i = 0; i < w * h; i++) {
+      if (seen[i] || S.g[i] <= t) continue;
+      const st = [i], P = []; seen[i] = 1;
+      while (st.length) { const p = st.pop(); P.push(p); const x = p % w, y = (p / w) | 0;
+        [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= w || Y >= h) return; const q = Y * w + X; if (!seen[q] && S.g[q] > t) { seen[q] = 1; st.push(q); } }); }
+      if (!best || P.length > best.length) best = P;
+    }
+    if (!best || best.length < w * h * 0.2 || best.length > w * h * 0.985) return full;
+    let tl = null, tr = null, br = null, bl = null;
+    best.forEach(p => { const x = p % w, y = (p / w) | 0, s = x + y, dd = x - y;
+      if (!tl || s < tl.s) tl = { x, y, s }; if (!br || s > br.s) br = { x, y, s }; if (!tr || dd > tr.d) tr = { x, y, d: dd }; if (!bl || dd < bl.d) bl = { x, y, d: dd }; });
+    const sc = (c, ex, ey) => [Math.max(0, Math.min(img.w - 1, (c.x + ex) * S.k)), Math.max(0, Math.min(img.h - 1, (c.y + ey) * S.k))];
+    return [sc(tl, 0, 0), sc(tr, 1, 0), sc(br, 1, 1), sc(bl, 0, 1)];
+  } catch (e) { return full; }
+}
+// Homographie : point (u, v) du rectangle de sortie W × H -> point de la photo (coins dans l'ordre haut gauche, haut droit, bas droit, bas gauche)
+function scanHomog(Q, W, H) {
+  const src = [[0, 0], [W, 0], [W, H], [0, H]], A = [], b = [];
+  for (let i = 0; i < 4; i++) { const [u, v] = src[i], [x, y] = Q[i];
+    A.push([u, v, 1, 0, 0, 0, -u * x, -v * x]); b.push(x); A.push([0, 0, 0, u, v, 1, -u * y, -v * y]); b.push(y); }
+  for (let c = 0; c < 8; c++) { let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]]; const m = A[c][c] || 1e-12;
+    for (let r = 0; r < 8; r++) { if (r === c) continue; const f = A[r][c] / m; if (!f) continue; for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; } }
+  return b.map((v, i) => v / (A[i][i] || 1e-12));
+}
+function scanOutSize(Q) {
+  const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  let W = Math.max(dist(Q[0], Q[1]), dist(Q[3], Q[2])), H = Math.max(dist(Q[0], Q[3]), dist(Q[1], Q[2]));
+  const k = Math.min(1, SCAN_MAX / Math.max(W, H, 1)); return [Math.max(8, Math.round(W * k)), Math.max(8, Math.round(H * k))];
+}
+function scanWarp(img, Q) {
+  const [W, H] = scanOutSize(Q), h = scanHomog(Q, W, H), out = scanNew(W, H), s = img.d, o = out.d;
+  for (let v = 0; v < H; v++) for (let u = 0; u < W; u++) {
+    const z = h[6] * u + h[7] * v + 1, x = (h[0] * u + h[1] * v + h[2]) / z, y = (h[3] * u + h[4] * v + h[5]) / z, j = (v * W + u) * 4;
+    const x0 = Math.max(0, Math.min(img.w - 1, Math.floor(x))), y0 = Math.max(0, Math.min(img.h - 1, Math.floor(y))), x1 = Math.min(img.w - 1, x0 + 1), y1 = Math.min(img.h - 1, y0 + 1), fx = Math.max(0, Math.min(1, x - x0)), fy = Math.max(0, Math.min(1, y - y0));
+    const a = (y0 * img.w + x0) * 4, bb = (y0 * img.w + x1) * 4, c = (y1 * img.w + x0) * 4, dd = (y1 * img.w + x1) * 4;
+    for (let k = 0; k < 3; k++) o[j + k] = (s[a + k] * (1 - fx) + s[bb + k] * fx) * (1 - fy) + (s[c + k] * (1 - fx) + s[dd + k] * fx) * fy;
+    o[j + 3] = 255;
+  }
+  return out;
+}
+function scanRotate(img, r) {
+  r = ((r % 4) + 4) % 4; if (!r) return img;
+  const W = r % 2 ? img.h : img.w, H = r % 2 ? img.w : img.h, out = scanNew(W, H);
+  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
+    const X = r === 1 ? img.h - 1 - y : r === 2 ? img.w - 1 - x : y, Y = r === 1 ? x : r === 2 ? img.h - 1 - y : img.w - 1 - x;
+    const i = (y * img.w + x) * 4, j = (Y * W + X) * 4; out.d[j] = img.d[i]; out.d[j + 1] = img.d[i + 1]; out.d[j + 2] = img.d[i + 2]; out.d[j + 3] = 255;
+  }
+  return out;
+}
+// Éclairage mis à plat : le fond (papier) est estimé par blocs (valeur claire de chaque bloc, lissée), chaque point est divisé par
+// ce fond ; puis niveaux : le papier devient blanc, l'encre garde son noir et ses couleurs.
+function scanFlatten(img) {
+  const B = Math.max(12, Math.round(Math.max(img.w, img.h) / 48)), gw = Math.ceil(img.w / B), gh = Math.ceil(img.h / B), bg = new Float32Array(gw * gh * 3);
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    const L = [];
+    for (let y = gy * B; y < Math.min(img.h, (gy + 1) * B); y += 2) for (let x = gx * B; x < Math.min(img.w, (gx + 1) * B); x += 2) L.push((y * img.w + x) * 4);
+    L.sort((p, q) => scanLum(img.d, q) - scanLum(img.d, p));
+    const top = L.slice(0, Math.max(1, Math.round(L.length * 0.1))), g = (gy * gw + gx) * 3;
+    for (let k = 0; k < 3; k++) bg[g + k] = top.reduce((s, i) => s + img.d[i + k], 0) / top.length;
+  }
+  const sm = new Float32Array(bg.length);   // lissage 3 × 3 (un bloc plein de texte prend le fond de ses voisins)
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) for (let k = 0; k < 3; k++) { let m = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = Math.max(0, Math.min(gw - 1, gx + dx)), Y = Math.max(0, Math.min(gh - 1, gy + dy)); m = Math.max(m, bg[(Y * gw + X) * 3 + k]); } sm[(gy * gw + gx) * 3 + k] = m; }
+  const out = scanNew(img.w, img.h), o = out.d;
+  for (let y = 0; y < img.h; y++) { const fy = Math.max(0, Math.min(gh - 1.001, (y + 0.5) / B - 0.5)), y0 = Math.floor(fy), y1 = Math.min(gh - 1, y0 + 1), ty = fy - y0;
+    for (let x = 0; x < img.w; x++) { const fx = Math.max(0, Math.min(gw - 1.001, (x + 0.5) / B - 0.5)), x0 = Math.floor(fx), x1 = Math.min(gw - 1, x0 + 1), tx = fx - x0, i = (y * img.w + x) * 4;
+      for (let k = 0; k < 3; k++) {
+        const b = (sm[(y0 * gw + x0) * 3 + k] * (1 - tx) + sm[(y0 * gw + x1) * 3 + k] * tx) * (1 - ty) + (sm[(y1 * gw + x0) * 3 + k] * (1 - tx) + sm[(y1 * gw + x1) * 3 + k] * tx) * ty;
+        let v = img.d[i + k] / Math.max(24, b) * 255;   // ombre effacée
+        v = (v - 25) * 255 / (232 - 25);                // niveaux : encre plus noire, papier blanc
+        o[i + k] = v; }
+      o[i + 3] = 255; } }
+  return out;
+}
+function scanBW(img) {
+  const f = scanFlatten(img), out = scanNew(f.w, f.h);
+  for (let i = 0; i < f.d.length; i += 4) { const v = scanLum(f.d, i) < 170 ? 0 : 255; out.d[i] = out.d[i + 1] = out.d[i + 2] = v; out.d[i + 3] = 255; }
+  return out;
+}
+function scanProcess(page, mode) {
+  let im = scanWarp(page.src, page.quad);
+  im = scanRotate(im, page.rot || 0);
+  return mode === 'nb' ? scanBW(im) : mode === 'couleur' ? scanFlatten(im) : im;
+}
+// ---------- canvas (sur l'iPhone) ----------
+function scanCanvasOf(img) { const c = document.createElement('canvas'); c.width = img.w; c.height = img.h; const g = c.getContext('2d'); const id = g.createImageData(img.w, img.h); id.data.set(img.d); g.putImageData(id, 0, 0); return c; }
+async function scanRender(page) {
+  const out = scanProcess(page, scan.mode), c = scanCanvasOf(out);
+  const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', scan.mode === 'nb' ? 0.6 : 0.78));
+  page.bytes = new Uint8Array(await blob.arrayBuffer()); page.w = out.w; page.h = out.h;
+  const t = document.createElement('canvas'), k = 160 / Math.max(out.w, out.h); t.width = Math.max(1, Math.round(out.w * k)); t.height = Math.max(1, Math.round(out.h * k)); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
+  page.thumb = t.toDataURL('image/jpeg', 0.5);
+}
 async function scanLoad(file) {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('image illisible')); i.src = url; });
     const k = Math.min(1, SCAN_MAX / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
     const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
-    const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.72));
-    return { bytes: new Uint8Array(await blob.arrayBuffer()), w, h, thumb: c.toDataURL('image/jpeg', 0.3) };
+    const src = { w, h, d: g.getImageData(0, 0, w, h).data };
+    const page = { src, quad: scanDetect(src), rot: 0, view: c.toDataURL('image/jpeg', 0.6) };
+    await scanRender(page);
+    return page;
   } finally { URL.revokeObjectURL(url); }
 }
 async function scanAdd(input) {
@@ -1276,8 +1426,48 @@ async function scanAdd(input) {
   for (const f of files) { try { scan.pages.push(await scanLoad(f)); } catch (e) { scan.msg = 'Une image n\'a pas pu être lue.'; } }
   scan.busy = false; render();
 }
-function scanDrop(i) { scan.pages.splice(i, 1); render(); }
-function scanReset() { scan = { pages: [], label: '', busy: false, msg: '' }; render(); }
+function scanDrop(i) { scan.pages.splice(i, 1); if (scan.edit >= scan.pages.length) scan.edit = -1; render(); }
+function scanReset() { scan = scanFresh(); render(); }
+async function scanMode(m) {
+  if (!SCAN_MODES[m] || scan.busy) return; scan.mode = m;
+  const P = scan.pages.filter(p => p.src); if (!P.length) { render(); return; }
+  scan.busy = true; render();
+  for (const p of P) { try { await scanRender(p); } catch (e) { scan.msg = 'Une page n\'a pas pu être retraitée.'; } }
+  scan.busy = false; render();
+}
+// Recadrer : 4 poignées sur la photo ; la page est redressée à la validation
+let scanDrag = null;
+function scanEdit(i) { const p = scan.pages[i]; if (!p || !p.src) return; p.undo = { quad: p.quad.map(c => c.slice()), rot: p.rot }; scan.edit = i; render(); }
+function scanEditCancel() { const p = scan.pages[scan.edit]; if (p && p.undo) { p.quad = p.undo.quad; p.rot = p.undo.rot; } scan.edit = -1; render(); }
+async function scanEditOk() { const p = scan.pages[scan.edit]; scan.edit = -1; if (!p) { render(); return; } scan.busy = true; render(); try { await scanRender(p); } catch (e) { scan.msg = 'La page n\'a pas pu être redressée.'; } scan.busy = false; render(); }
+function scanEditRot() { const p = scan.pages[scan.edit]; if (!p) return; p.rot = ((p.rot || 0) + 1) % 4; render(); }
+function scanEditFull() { const p = scan.pages[scan.edit]; if (!p) return; p.quad = [[0, 0], [p.src.w - 1, 0], [p.src.w - 1, p.src.h - 1], [0, p.src.h - 1]]; scanEditPaint(); }
+function scanEditAuto() { const p = scan.pages[scan.edit]; if (!p) return; p.quad = scanDetect(p.src); scanEditPaint(); }
+function scanEditPaint() {
+  const p = scan.pages[scan.edit]; if (!p) return;
+  const poly = $('scan-poly'); if (poly) poly.setAttribute('points', p.quad.map(c => c.join(',')).join(' '));
+  p.quad.forEach((c, k) => { const h = $('scan-h' + k); if (h) { h.style.left = (c[0] / p.src.w * 100) + '%'; h.style.top = (c[1] / p.src.h * 100) + '%'; } });
+}
+function scanDown(ev, k) { ev.preventDefault(); scanDrag = k; try { ev.target.setPointerCapture(ev.pointerId); } catch (e) {} }
+function scanMove(ev) {
+  if (scanDrag == null) return; const p = scan.pages[scan.edit], box = $('scan-box'); if (!p || !box) return;
+  const r = box.getBoundingClientRect(); if (!r.width) return;
+  p.quad[scanDrag] = [Math.max(0, Math.min(p.src.w - 1, (ev.clientX - r.left) / r.width * p.src.w)), Math.max(0, Math.min(p.src.h - 1, (ev.clientY - r.top) / r.height * p.src.h))];
+  scanEditPaint();
+}
+function scanUp() { scanDrag = null; }
+function scanEditorHtml() {
+  const p = scan.pages[scan.edit]; if (!p) return '';
+  const hd = (k) => `<div id="scan-h${k}" onpointerdown="scanDown(event, ${k})" style="position:absolute;left:${p.quad[k][0] / p.src.w * 100}%;top:${p.quad[k][1] / p.src.h * 100}%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:rgba(255,255,255,.85);border:3px solid #0f766e;touch-action:none" aria-label="coin ${k + 1}"></div>`;
+  return `<div class="panel" id="scan-editor"><div class="top"><h2>✂️ Recadrer la page ${scan.edit + 1}</h2>${p.rot ? `<span class="chip">tournée ${p.rot * 90}°</span>` : ''}</div>
+    <p class="small muted">Faites glisser les 4 ronds sur les coins de la feuille : elle sera redressée, même photographiée de biais.</p>
+    <div id="scan-box" onpointermove="scanMove(event)" onpointerup="scanUp()" onpointercancel="scanUp()" style="position:relative;touch-action:none;user-select:none;-webkit-user-select:none;margin:8px 0">
+      <img src="${p.view || p.thumb}" alt="photo de la page" style="display:block;width:100%;height:auto;border-radius:8px" draggable="false">
+      <svg viewBox="0 0 ${p.src.w} ${p.src.h}" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" aria-hidden="true"><polygon id="scan-poly" points="${p.quad.map(c => c.join(',')).join(' ')}" fill="rgba(20,184,166,.12)" stroke="#14b8a6" stroke-width="${Math.max(3, p.src.w / 220)}"/></svg>
+      ${[0, 1, 2, 3].map(hd).join('')}</div>
+    <div class="row"><button class="btn-ghost" style="flex:1" onclick="scanEditRot()">↻ Tourner</button><button class="btn-ghost" style="flex:1" onclick="scanEditAuto()">🔎 Coins trouvés</button><button class="btn-ghost" style="flex:1" onclick="scanEditFull()">Page entière</button></div>
+    <div class="row" style="margin-top:8px"><button class="btn-ghost" style="flex:1" onclick="scanEditCancel()">Annuler</button><button class="btn-primary" style="flex:1" onclick="scanEditOk()">Valider</button></div></div>`;
+}
 // PDF minimal : une page par image JPEG, largeur A4 (595 points)
 function scanPdf(pages) {
   const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
@@ -1310,7 +1500,7 @@ async function scanSend() {
   let file = null; try { file = new File([bytes], name, { type: 'application/pdf' }); } catch (e) {}
   if (file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file] });
-      const n = scan.pages.length; scan = { pages: [], label: '', busy: false, msg: '' };
+      const n = scan.pages.length; scan = scanFresh();
       notice = { kind: 'ok', text: `Document de ${n} page(s) transmis. S'il est bien dans OneDrive › MyFinance › À traiter, le Mac le proposera dans « À faire » d'ici 2 minutes (MyFinance ouvert).` }; render(); return; }
     catch (e) { if (e && e.name === 'AbortError') { notice = { kind: 'info', text: 'Envoi annulé : vos pages sont toujours là.' }; render(); return; } }
   }
@@ -1319,17 +1509,21 @@ async function scanSend() {
 }
 function scanPanel() {
   const n = scan.pages.length;
+  if (scan.edit >= 0 && scan.pages[scan.edit]) return scanEditorHtml();
+  const modeBtn = m => `<button class="${scan.mode === m ? 'btn-primary' : 'btn-ghost'}" style="flex:1;padding:8px 4px;font-size:13px" onclick="scanMode('${m}')" aria-pressed="${scan.mode === m}">${SCAN_MODES[m]}</button>`;
   return `<div class="panel" id="scan-panel"><div class="top"><h2>📷 Scanner un document</h2>${n ? `<span class="chip warn">${n} page(s)</span>` : ''}</div>
-    <p class="small muted">Photographiez chaque page (facture, courrier, relevé). MF Poche en fait un seul PDF et vous le fait déposer dans <b>OneDrive › MyFinance › À traiter</b> : MyFinance le range ou le lit sur le Mac, sans passer par un e-mail.</p>
-    ${n ? `<div class="list">${scan.pages.map((p, i) => `<div><span class="name"><img src="${p.thumb}" alt="page ${i + 1}" style="height:64px;border:1px solid var(--line);border-radius:6px;vertical-align:middle;margin-right:8px">Page ${i + 1}</span><button class="btn-ghost btn-danger" style="padding:6px 10px" onclick="scanDrop(${i})">Retirer</button></div>`).join('')}</div>` : ''}
+    <p class="small muted">Photographiez chaque page (facture, courrier, relevé). MF Poche cherche les coins de la feuille, la redresse et la rend lisible, puis en fait un seul PDF à déposer dans <b>OneDrive › MyFinance › À traiter</b>. Tout se fait sur l'iPhone.</p>
+    ${n ? `<div class="list">${scan.pages.map((p, i) => `<div><span class="name"><img src="${p.thumb}" alt="page ${i + 1}" style="height:64px;border:1px solid var(--line);border-radius:6px;vertical-align:middle;margin-right:8px">Page ${i + 1}</span><span style="display:flex;gap:6px">${p.src ? `<button class="btn-ghost" style="padding:6px 10px" onclick="scanEdit(${i})">✂️ Recadrer</button>` : ''}<button class="btn-ghost btn-danger" style="padding:6px 10px" onclick="scanDrop(${i})">Retirer</button></span></div>`).join('')}</div>
+    <p class="small" style="margin:10px 0 4px"><b>Rendu</b> (pour toutes les pages)</p><div class="row" id="scan-modes">${['orig', 'couleur', 'nb'].map(modeBtn).join('')}</div>
+    <p class="small muted">${scan.mode === 'couleur' ? 'Document couleur : ombres effacées, fond blanchi, contraste renforcé ; logos et tampons gardent leurs couleurs.' : scan.mode === 'nb' ? 'Noir et blanc : texte net, fichier très léger (pas pour une photo ou un document en couleurs).' : 'Original : la photo telle quelle, recadrée et redressée.'}</p>` : ''}
     ${scan.busy ? '<p class="small">Préparation de l\'image…</p>' : ''}${scan.msg ? `<p class="small" style="color:var(--bad)">${esc(scan.msg)}</p>` : ''}
     <div class="row"><label class="btn ${n ? 'btn-ghost' : 'btn-primary'}" style="flex:1">📷 ${n ? 'Ajouter une page' : 'Photographier'}<input type="file" id="scan-cam" accept="image/*" capture="environment" onchange="scanAdd(this)" hidden></label>
       <label class="btn btn-ghost" style="flex:1">🖼 Depuis Photos<input type="file" id="scan-lib" accept="image/*" multiple onchange="scanAdd(this)" hidden></label></div>
     ${n ? `<label class="small" style="display:block;margin-top:10px">De quoi s'agit-il ? (facultatif, aide le Mac à le ranger)<input id="scan-label" type="text" value="${esc(scan.label)}" oninput="scan.label=this.value" placeholder="Facture plombier, avis d'impôt…" style="width:100%;margin-top:4px"></label>
-    <button class="btn-primary" id="scan-send" onclick="scanSend()" style="margin-top:10px">Envoyer au Mac (dossier À traiter)</button>
+    <button class="btn-primary" id="scan-send" onclick="scanSend()" style="margin-top:10px" ${scan.busy ? 'disabled' : ''}>Envoyer au Mac (dossier À traiter)</button>
     <p class="small muted">Dans la feuille de partage, touchez <b>OneDrive</b>, puis choisissez <b>MyFinance › À traiter</b> (OneDrive retient le dossier la fois suivante). <button class="btn-ghost" style="padding:2px 8px" onclick="scanReset()">Tout effacer</button></p>` : ''}
-    <p class="small muted"><b>Plus direct, sans MF Poche :</b> dans l'app <b>Fichiers</b>, ouvrez <b>OneDrive › MyFinance › À traiter</b>, touchez <b>⋯ › Numériser des documents</b> (si l'option est proposée) : le PDF recadré arrive tout seul dans le dossier. Ajoutez ce dossier aux <b>Favoris</b> de Fichiers pour y aller en un geste.</p>
-    <p class="small muted">Une photo n'a pas de texte : le Mac saura la ranger, mais pas y lire des montants. Pour un document dont MyFinance doit lire les chiffres, préférez le PDF d'origine.</p></div>`;
+    <p class="small muted"><b>Autre façon, sans MF Poche :</b> le scanner de l'iPhone (app <b>Notes</b>, ou app <b>Fichiers › ⋯ › Numériser des documents</b>) fait aussi ce travail ; partagez ensuite le PDF vers <b>OneDrive › MyFinance › À traiter</b>.</p>
+    <p class="small muted">Une photo n'a pas de texte : le Mac saura la ranger, et lire ses chiffres s'il sait reconnaître le texte (document bien redressé, rendu « Document couleur » ou « Noir et blanc »). Pour un document dont MyFinance doit lire les montants, le PDF d'origine reste le meilleur.</p></div>`;
 }
 
 // ---------- Démarrage ----------
